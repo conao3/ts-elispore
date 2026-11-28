@@ -21,9 +21,9 @@ jobs:
         env:
           LEANFRAN_OFFLINE: "1"
       - run: nix build
-  audit:
+  proofs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: cachix/install-nix-action@v32.1.0
-      - run: nix develop .#lean --command lake -d checker/audit build --wfail
+      - run: nix develop .#lean --command lake -d checker/lean build --wfail

@@ -168,7 +168,8 @@ The `lean!` block proves these about the functions Rust calls:
 
 `audit/` runs [leanassay](https://github.com/conao3/lean-leanassay) on
 `evaluate`, `applies`, `check` and `advice`: it breaks each function in small
-ways and runs these theorems on the broken versions. The build fails when a
+ways and runs these theorems on the broken versions. Run it after changing one of these functions or its
+theorems. The build fails when a
 function has no theorem, when no broken version is killed, when a broken
 version holds every theorem but changes the output, or when no input satisfies
 a theorem's hypotheses. The 64 broken versions are all killed. `rules` stays
@@ -178,5 +179,5 @@ tested on fixtures in `tests/checker.rs`. When a rule is added, add it to
 `ruleIds`, `check` and `checks_table` in the same change.
 
 ```sh
-nix develop .#lean --command lake -d checker/audit build --wfail
+nix develop .#lean --command make audit
 ```
