@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
-    "lucide-react": "^1.81.0",
+    "lucide-react": "^1.84.0",
     "react": "^19.3.1",
     "react-aria-components": "^1.22.1",
     "react-dom": "^19.3.1",
@@ -24,7 +24,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "vite-plus": "1.6.0",
-    "wrangler": "4.168.0"
+    "wrangler": "4.169.0"
   },
   "packageManager": "pnpm@12.9.0"
 }
