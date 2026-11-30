@@ -36,7 +36,7 @@
           ];
           pnpmDeps = pkgs.fetchPnpmDeps {
             inherit (final) pname version src;
-            hash = "sha256-QmDR5Byy1HdC7bjp/83SppPHuikXkliHhrZv8O+kODE=";
+            hash = "sha256-G79LmduaiFNI/yH2a8WfJseQ0zwIe9KVYZFJEyMVlPA=";
             fetcherVersion = 4;
           };
           buildPhase = "pnpm run build";
