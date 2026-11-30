@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-30T19:27:26.999Z",
+  "generatedAt": "2026-11-30T20:33:59.168Z",
   "sources": [
     "language:\"Emacs Lisp\" stars:>=20 fork:false",
     "topic:emacs-package fork:false",
@@ -272,44 +272,6 @@
       "archived": false,
       "topics": ["completion", "counsel", "emacs", "ivy", "search", "swiper"],
       "license": null,
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
-      "id": 981945779,
-      "name": "abougouffa/magit-gerrit",
-      "description": "Magit plugin for Gerrit Code Review",
-      "url": "https://github.com/abougouffa/magit-gerrit",
-      "stars": 1,
-      "updated": "2026-11-30T13:34:47Z",
-      "archived": false,
-      "topics": [],
-      "license": "GPL-3.0",
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
-      "id": 537816571,
-      "name": "abougouffa/minemacs",
-      "description": "MinEmacs: an Emacs configuration framework for daily use",
-      "url": "https://github.com/abougouffa/minemacs",
-      "stars": 206,
-      "updated": "2026-11-30T13:37:02Z",
-      "archived": false,
-      "topics": [
-        "editor",
-        "emacs",
-        "email-client",
-        "embedded-development",
-        "feed-reader",
-        "ide",
-        "note-taking",
-        "robotics",
-        "scientific-computing",
-        "workflow",
-        "writing-system"
-      ],
-      "license": "MIT",
       "language": "Emacs Lisp",
       "ownerType": "User"
     },
@@ -921,7 +883,7 @@
       "description": "confs",
       "url": "https://github.com/arssher/conf",
       "stars": 0,
-      "updated": "2026-11-30T18:53:20Z",
+      "updated": "2026-11-30T20:24:04Z",
       "archived": false,
       "topics": [],
       "license": null,
@@ -1835,25 +1797,12 @@
       "ownerType": "User"
     },
     {
-      "id": 1383547097,
-      "name": "christopherrasmussen/ant-seminar",
-      "description": "Wesleyan Algebra/Number Theory Seminar",
-      "url": "https://github.com/christopherrasmussen/ant-seminar",
-      "stars": 0,
-      "updated": "2026-11-30T14:05:41Z",
-      "archived": false,
-      "topics": [],
-      "license": null,
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
       "id": 1317905294,
       "name": "chungy/86box-guix",
       "description": "Unofficial Guix channel for 86Box",
       "url": "https://github.com/chungy/86box-guix",
       "stars": 0,
-      "updated": "2026-11-30T17:00:37Z",
+      "updated": "2026-11-30T20:00:37Z",
       "archived": false,
       "topics": [],
       "license": null,
@@ -2800,7 +2749,7 @@
       "description": "Non-blocking LSP client for many servers per buffer",
       "url": "https://github.com/conao3/vowls.el",
       "stars": 1,
-      "updated": "2026-11-30T07:38:09Z",
+      "updated": "2026-11-30T19:58:04Z",
       "archived": false,
       "topics": ["emacs", "emacs-package", "lsp"],
       "license": "GPL-3.0",
@@ -3049,19 +2998,6 @@
       "url": "https://github.com/dakra/ghostel",
       "stars": 1183,
       "updated": "2026-11-30T18:57:07Z",
-      "archived": false,
-      "topics": [],
-      "license": "GPL-3.0",
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
-      "id": 592436087,
-      "name": "dakra/org-mode",
-      "description": "Personal mirror of GNU Emacs org-mode",
-      "url": "https://github.com/dakra/org-mode",
-      "stars": 0,
-      "updated": "2026-11-30T13:28:26Z",
       "archived": false,
       "topics": [],
       "license": "GPL-3.0",
@@ -3831,6 +3767,19 @@
       "ownerType": "User"
     },
     {
+      "id": 1418413288,
+      "name": "elijahsimkin/.doom.d",
+      "description": "My Doom Emacs config",
+      "url": "https://github.com/elijahsimkin/.doom.d",
+      "stars": 0,
+      "updated": "2026-11-30T19:24:30Z",
+      "archived": false,
+      "topics": [],
+      "license": null,
+      "language": "Emacs Lisp",
+      "ownerType": "User"
+    },
+    {
       "id": 687954069,
       "name": "Elilif/emacs-anki-helper",
       "description": "Manage your Anki cards in Emacs.",
@@ -4413,7 +4362,7 @@
       "description": "slack client for emacs",
       "url": "https://github.com/emacs-slack/emacs-slack",
       "stars": 1238,
-      "updated": "2026-11-28T00:56:02Z",
+      "updated": "2026-11-30T20:00:46Z",
       "archived": false,
       "topics": ["emacs", "slack"],
       "license": null,
@@ -5349,32 +5298,6 @@
       "archived": false,
       "topics": ["emacs", "emacs-mode", "emacs-package", "satysfi"],
       "license": null,
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
-      "id": 2376054,
-      "name": "ghoseb/dotemacs",
-      "description": "BG's custom GNU Emacs setup",
-      "url": "https://github.com/ghoseb/dotemacs",
-      "stars": 85,
-      "updated": "2026-11-30T13:47:50Z",
-      "archived": false,
-      "topics": ["emacs", "emacs-configuration"],
-      "license": null,
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
-      "id": 1477721633,
-      "name": "ghoseb/quint-ts-mode",
-      "description": "Emacs major mode for Quint specification language",
-      "url": "https://github.com/ghoseb/quint-ts-mode",
-      "stars": 1,
-      "updated": "2026-11-30T13:45:11Z",
-      "archived": false,
-      "topics": ["model-checking", "quint", "tla", "tla-plus", "tla-specification", "tlaplus"],
-      "license": "GPL-3.0",
       "language": "Emacs Lisp",
       "ownerType": "User"
     },
@@ -6797,7 +6720,7 @@
     {
       "id": 1476758643,
       "name": "jjba23/bragi.el",
-      "description": "Docstring and comment enhancement system for Emacs (Javadoc, KDoc, Rust, Scheme, Elisp, Python)",
+      "description": "Docstring and comment enhancement system for Emacs (Javadoc, KDoc, Javascript, Rust, Scheme, Elisp, Python)",
       "url": "https://github.com/jjba23/bragi.el",
       "stars": 0,
       "updated": "2026-11-30T15:49:57Z",
@@ -6811,7 +6734,8 @@
         "lisp",
         "python",
         "rust",
-        "scheme"
+        "scheme",
+        "typescript"
       ],
       "license": "MIT",
       "language": "Emacs Lisp",
@@ -7673,7 +7597,7 @@
       "description": "New emacs config as of 2022-09",
       "url": "https://github.com/kcjuntunen/emacs-config-2022-09",
       "stars": 0,
-      "updated": "2026-11-30T16:28:56Z",
+      "updated": "2026-11-30T20:25:03Z",
       "archived": false,
       "topics": [],
       "license": null,
@@ -7977,19 +7901,6 @@
       "ownerType": "User"
     },
     {
-      "id": 1469090346,
-      "name": "larsmagne/image-triage.el",
-      "description": "Emacs Lisp package for quickly triaging large numbers of images",
-      "url": "https://github.com/larsmagne/image-triage.el",
-      "stars": 8,
-      "updated": "2026-11-30T13:41:17Z",
-      "archived": false,
-      "topics": [],
-      "license": null,
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
       "id": 35511798,
       "name": "larstvei/Focus",
       "description": "Dim the font color of text in surrounding paragraphs",
@@ -8103,6 +8014,19 @@
       "archived": false,
       "topics": [],
       "license": "GPL-3.0",
+      "language": "Emacs Lisp",
+      "ownerType": "User"
+    },
+    {
+      "id": 80386276,
+      "name": "lgmoneda/dot-emacs",
+      "description": "My Emacs config files",
+      "url": "https://github.com/lgmoneda/dot-emacs",
+      "stars": 3,
+      "updated": "2026-11-30T18:28:42Z",
+      "archived": false,
+      "topics": [],
+      "license": null,
       "language": "Emacs Lisp",
       "ownerType": "User"
     },
@@ -8540,7 +8464,7 @@
       "name": "magit/magit",
       "description": "It's Magit! A Git Porcelain inside Emacs.",
       "url": "https://github.com/magit/magit",
-      "stars": 7264,
+      "stars": 7263,
       "updated": "2026-11-30T17:12:56Z",
       "archived": false,
       "topics": [],
@@ -9320,7 +9244,7 @@
       "name": "minad/org-modern",
       "description": ":unicorn: Modern Org Style",
       "url": "https://github.com/minad/org-modern",
-      "stars": 1967,
+      "stars": 1968,
       "updated": "2026-11-28T17:07:10Z",
       "archived": false,
       "topics": [],
@@ -10208,7 +10132,7 @@
       "description": "Your WhatsApp, Signal, Telegram, Instagram and other chats in Emacs, all in one place.",
       "url": "https://github.com/OSadovy/beeper.el",
       "stars": 0,
-      "updated": "2026-11-30T18:32:06Z",
+      "updated": "2026-11-30T19:35:10Z",
       "archived": false,
       "topics": [
         "beeper",
@@ -10783,19 +10707,6 @@
       "license": "GPL-3.0",
       "language": "Emacs Lisp",
       "ownerType": "Organization"
-    },
-    {
-      "id": 1462558765,
-      "name": "pwiecz/eldoom",
-      "description": "Implementation of the Doom game in pure Emacs Lisp",
-      "url": "https://github.com/pwiecz/eldoom",
-      "stars": 0,
-      "updated": "2026-11-30T14:08:00Z",
-      "archived": false,
-      "topics": [],
-      "license": "GPL-3.0",
-      "language": "Emacs Lisp",
-      "ownerType": "User"
     },
     {
       "id": 14521412,
@@ -11501,6 +11412,19 @@
       "ownerType": "User"
     },
     {
+      "id": 931657909,
+      "name": "s1syph0s/.doom.d",
+      "description": "",
+      "url": "https://github.com/s1syph0s/.doom.d",
+      "stars": 0,
+      "updated": "2026-11-30T18:55:28Z",
+      "archived": false,
+      "topics": [],
+      "license": null,
+      "language": "Emacs Lisp",
+      "ownerType": "User"
+    },
+    {
       "id": 6554105,
       "name": "sabof/org-bullets",
       "description": "utf-8 bullets for org-mode",
@@ -11966,7 +11890,7 @@
       "description": "My Emacs configuration, built on Doom Emacs",
       "url": "https://github.com/smyrgeorge/doom",
       "stars": 18,
-      "updated": "2026-11-30T13:51:19Z",
+      "updated": "2026-11-30T20:25:50Z",
       "archived": false,
       "topics": [
         "doom",
@@ -12317,6 +12241,19 @@
       "ownerType": "Organization"
     },
     {
+      "id": 1459457250,
+      "name": "SYKhayyat/emacs-configs",
+      "description": "",
+      "url": "https://github.com/SYKhayyat/emacs-configs",
+      "stars": 0,
+      "updated": "2026-11-30T18:53:11Z",
+      "archived": false,
+      "topics": [],
+      "license": null,
+      "language": "Emacs Lisp",
+      "ownerType": "User"
+    },
+    {
       "id": 615698123,
       "name": "sympodius/org-novelist",
       "description": "Org Novelist is a system for writing novel-length fiction using Emacs Org mode.",
@@ -12342,19 +12279,6 @@
         "writing-tool"
       ],
       "license": "GPL-3.0",
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
-      "id": 1475398256,
-      "name": "SyntaxError2505/emacs-config",
-      "description": "emacs config",
-      "url": "https://github.com/SyntaxError2505/emacs-config",
-      "stars": 0,
-      "updated": "2026-11-30T13:25:57Z",
-      "archived": false,
-      "topics": [],
-      "license": null,
       "language": "Emacs Lisp",
       "ownerType": "User"
     },
@@ -12907,19 +12831,6 @@
       "ownerType": "User"
     },
     {
-      "id": 445866466,
-      "name": "TristanFloch/.doom.d",
-      "description": "My private Doom Emacs configuration",
-      "url": "https://github.com/TristanFloch/.doom.d",
-      "stars": 0,
-      "updated": "2026-11-30T13:53:37Z",
-      "archived": false,
-      "topics": [],
-      "license": null,
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
       "id": 28284999,
       "name": "tumashu/cnfonts",
       "description": "emacs中文字体配置工具。可以快速方便的的实现中文字体和英文字体等宽（也就是常说的中英文对齐）。",
@@ -12981,32 +12892,6 @@
       "archived": false,
       "topics": ["dashboard", "emacs", "gerrit", "magit", "melpa"],
       "license": null,
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
-      "id": 1343034281,
-      "name": "tychoish/elpaish",
-      "description": "Emacs Package Repository (with tools)",
-      "url": "https://github.com/tychoish/elpaish",
-      "stars": 0,
-      "updated": "2026-11-30T13:22:08Z",
-      "archived": false,
-      "topics": ["emacs", "emacs-lisp", "emacs-package", "emacs-packages"],
-      "license": null,
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
-      "id": 915545519,
-      "name": "u-yuta/emacs-config",
-      "description": "",
-      "url": "https://github.com/u-yuta/emacs-config",
-      "stars": 0,
-      "updated": "2026-11-30T13:51:19Z",
-      "archived": false,
-      "topics": [],
-      "license": "GPL-3.0",
       "language": "Emacs Lisp",
       "ownerType": "User"
     },
@@ -13211,7 +13096,7 @@
       "description": "Manage the sessions of coding agents in Emacs: attention, dashboards, actions across backends (opencode.el first)",
       "url": "https://github.com/vleonbonnet/drover",
       "stars": 0,
-      "updated": "2026-11-30T18:54:50Z",
+      "updated": "2026-11-30T19:41:36Z",
       "archived": false,
       "topics": [],
       "license": "GPL-3.0",
@@ -13341,19 +13226,6 @@
       "archived": true,
       "topics": [],
       "license": "GPL-3.0",
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
-      "id": 1476625072,
-      "name": "wasuken/md-comment-fold.el",
-      "description": "",
-      "url": "https://github.com/wasuken/md-comment-fold.el",
-      "stars": 0,
-      "updated": "2026-11-30T13:44:32Z",
-      "archived": false,
-      "topics": [],
-      "license": "MIT",
       "language": "Emacs Lisp",
       "ownerType": "User"
     },
@@ -13780,6 +13652,19 @@
       "url": "https://github.com/yyoon62/agent-tree",
       "stars": 0,
       "updated": "2026-11-30T16:20:18Z",
+      "archived": false,
+      "topics": [],
+      "license": "GPL-3.0",
+      "language": "Emacs Lisp",
+      "ownerType": "User"
+    },
+    {
+      "id": 1202420442,
+      "name": "zachpodbielniak/cmacs",
+      "description": "",
+      "url": "https://github.com/zachpodbielniak/cmacs",
+      "stars": 0,
+      "updated": "2026-11-30T19:17:10Z",
       "archived": false,
       "topics": [],
       "license": "GPL-3.0",
