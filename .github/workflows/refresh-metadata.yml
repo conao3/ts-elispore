@@ -56,7 +56,8 @@ jobs:
   deploy:
     needs: refresh
     if: needs.refresh.outputs.pushed == 'true'
+    permissions:
+      contents: write
     uses: ./.github/workflows/deploy.yml
     with:
       ref: ${{ needs.refresh.outputs.sha }}
-    secrets: inherit
