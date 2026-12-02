@@ -176,15 +176,13 @@ errors stop the run at the named recipe with a nonzero exit code.
 
 Cloudflare Worker `elispore`, custom domain `elispore.conao3.com`, personal account `31d70a83a3750c0fd66140fe200f2f29`. Configuration is in `wrangler.jsonc`. Static assets are built into `dist/`, and Workers' static asset serving supplies the site and HTTP security headers.
 
-The `Deploy` workflow (`.github/workflows/deploy.yml`) runs in the GitHub environment `production`, which allows only `master`. It checks, builds and runs `wrangler deploy`. The `Refresh metadata` workflow calls it after each run that commits refreshed data; to deploy other changes on `master`, start it manually:
+The `Deploy` workflow (`.github/workflows/deploy.yml`) runs in the GitHub environment `production`, which allows only `master`. It checks, builds, and pushes the target commit to the `deploy` branch; Cloudflare Workers Builds monitors the `deploy` branch (`pnpm run build` and `npx wrangler deploy`, preview builds disabled) without storing Cloudflare API tokens in GitHub Secrets. The `Refresh metadata` workflow calls it after each run that commits refreshed data; to deploy other changes on `master`, start it manually:
 
 ```sh
 gh workflow run deploy.yml -R conao3/ts-elispore --ref master
 ```
 
-It uses the repository secret `CLOUDFLARE_API_TOKEN`. Its source is 1Password “Cloudflare API token (Workers deploy, conao3@gmail.com)”.
-
-For a local deployment, provide that token as `CLOUDFLARE_API_TOKEN` and run `nix develop --command pnpm exec wrangler deploy`. `wrangler deploy --dry-run` validates the deployment without publishing.
+For a local deployment, provide `CLOUDFLARE_API_TOKEN` (from 1Password “Cloudflare API token (Workers deploy, conao3@gmail.com)”) and run `nix develop --command pnpm exec wrangler deploy`. `wrangler deploy --dry-run` validates the deployment without publishing.
 
 ## License
 
