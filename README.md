@@ -25,6 +25,8 @@
 
 [elispore.conao3.com](https://elispore.conao3.com) searches MELPA, GNU ELPA, NonGNU ELPA, and GitHub for Emacs package names.
 
+The name `Elispore` combines `elisp` and `explore`.
+
 [Add recipe / Why Elispore](https://elispore.conao3.com/about/) explains catalog inclusion and why the site was built.
 
 ![Package list with the search box and sidebar filters](images/search.png)
