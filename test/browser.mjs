@@ -782,6 +782,27 @@ try {
   )
   await send("Page.navigate", { url: origin + "/about/" })
   await waitFor(`Boolean(document.querySelector('#why-elispore'))`)
+  const aboutHead = await evaluate(`({
+    title: document.title,
+    canonical: Array.from(document.head.querySelectorAll('link[rel="canonical"]'), link => link.href),
+    description: document.head.querySelector('meta[name="description"]').content,
+    ogDescription: document.head.querySelector('meta[property="og:description"]').content,
+    type: document.head.querySelector('meta[property="og:type"]').content,
+    image: document.head.querySelector('meta[property="og:image"]').content,
+    graph: Array.from(document.head.querySelectorAll('script[type="application/ld+json"]'), script =>
+      JSON.parse(script.textContent)["@graph"].map(node => node["@type"]))
+  })`)
+  const aboutDescription =
+    "How Elispore collects Emacs packages from GitHub and runs Lean-defined package checks based on MELPA, GNU ELPA, and Emacs Lisp conventions."
+  assert.deepEqual(aboutHead, {
+    title: "About — Elispore",
+    canonical: ["https://elispore.conao3.com/about/"],
+    description: aboutDescription,
+    ogDescription: aboutDescription,
+    type: "article",
+    image: "https://elispore.conao3.com/og/about.png",
+    graph: [["WebPage", "BreadcrumbList"]],
+  })
   await click(".back-link")
   await waitFor(`Boolean(document.querySelector('#query'))`)
   await send("Emulation.setDeviceMetricsOverride", {
