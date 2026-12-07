@@ -11,9 +11,9 @@
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
-    "lucide-react": "^1.84.0",
+    "lucide-react": "^1.88.0",
     "react": "^19.3.1",
-    "react-aria-components": "^1.22.1",
+    "react-aria-components": "^1.23.0",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
     "zod": "^4.6.7"
@@ -22,9 +22,9 @@
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "vite-plus": "1.6.0",
-    "wrangler": "4.169.0"
+    "wrangler": "4.171.0"
   },
   "packageManager": "pnpm@12.9.0"
 }

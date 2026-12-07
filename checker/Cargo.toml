@@ -6,7 +6,7 @@ publish = false
 include = ["src/**", "build.rs", "melpazoid.json", ".leanfran/cache/**", "lean/**"]
 
 [dependencies]
-leanfran = "0.15"
+leanfran = "0.16"
 clap = { version = "4", features = ["derive"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
@@ -20,4 +20,4 @@ anyhow = "1"
 regex = "1"
 
 [build-dependencies]
-leanfran-build = "0.15"
+leanfran-build = "0.16"
