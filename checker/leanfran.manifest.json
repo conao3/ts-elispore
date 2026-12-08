@@ -11,7 +11,9 @@
           "name": "elispore_check::policy",
           "source": "src/lib.rs",
           "hash": "813a513856d0a7da35f3bad00b35973c7f8295e179ab814f75d9c3a3718072fb",
-          "files": [".leanfran/rust/cache/813a513856d0a7da35f3bad00b35973c7f8295e179ab814f75d9c3a3718072fb.rs"]
+          "files": [
+            ".leanfran/rust/cache/813a513856d0a7da35f3bad00b35973c7f8295e179ab814f75d9c3a3718072fb.rs"
+          ]
         }
       ],
       "files": []
