@@ -70,12 +70,13 @@ export function isPackageCandidate(r: {
   fork: boolean
   topics: string[]
 }): boolean {
+  const name = r.full_name.split("/")[1] ?? ""
   return (
     !r.fork &&
-    !/^(?:awesome-.*|emacs|remacs)$/i.test(r.full_name.split("/")[1]) &&
+    !/^(?:awesome-.*|emacs|remacs)$/i.test(name) &&
     !r.topics.some((topic) => ["mirror", "style-guide", "styleguide"].includes(topic)) &&
-    !/(?:dotfiles|emacs[.-]d|doomemacs|spacemacs|prelude|configuration|purcell\/emacs\.d)/i.test(
-      r.full_name,
+    !/^(?:\.?emacs\.d|emacs-d|dotfiles|doom-?emacs|spacemacs|prelude|configuration|.*-configuration|.*-config)$/i.test(
+      name,
     )
   )
 }

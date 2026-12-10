@@ -39,5 +39,23 @@ test("excludes mirrors, forks, and configuration distributions", () => {
     expect(isPackageCandidate({ ...candidate, full_name })).toBe(false)
   }
   expect(isPackageCandidate({ ...candidate, full_name: "someone/emacs-theme" })).toBe(true)
-  expect(isPackageCandidate({ ...candidate, full_name: "someone/dotfiles" })).toBe(false)
+  for (const full_name of [
+    "emacs-dashboard/dashboard",
+    "doomemacs/themes",
+    "nashamri/spacemacs-theme",
+    "wbolster/emacs-direnv",
+    "mattiasb/dired-hide-dotfiles",
+  ]) {
+    expect(isPackageCandidate({ ...candidate, full_name })).toBe(true)
+  }
+  for (const full_name of [
+    "someone/dotfiles",
+    "someone/emacs.d",
+    "doomemacs/doomemacs",
+    "syl20bnr/spacemacs",
+    "bbatsov/prelude",
+    "purcell/emacs.d",
+  ]) {
+    expect(isPackageCandidate({ ...candidate, full_name })).toBe(false)
+  }
 })
