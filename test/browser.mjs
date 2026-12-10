@@ -211,10 +211,32 @@ try {
   await key(" ", "Space", 32)
   assert.equal(await evaluate(`document.querySelector('${mitLicense}').checked`), false)
   await click(`.license-group label:has(input[value="${otherLicense}"])`)
-  assert.equal(await evaluate("new URL(location.href).searchParams.has('q')"), false)
+  assert.equal(await evaluate("new URL(location.href).searchParams.get('q')"), "")
   assert.equal(
     await evaluate("document.querySelector('#count').textContent"),
     `${catalog.entries.length.toLocaleString()} packages`,
+  )
+  const emptyReloaded = new Promise((resolve) => {
+    const listener = (event) => {
+      if (JSON.parse(event.data).method === "Page.loadEventFired") {
+        socket.removeEventListener("message", listener)
+        resolve()
+      }
+    }
+    socket.addEventListener("message", listener)
+  })
+  await send("Page.reload")
+  await emptyReloaded
+  await waitFor(`Boolean(document.querySelector('.package'))`)
+  assert.equal(await evaluate("document.querySelector('#query').value"), "")
+  assert.equal(await evaluate("new URL(location.href).searchParams.get('q')"), "")
+  assert.equal(await evaluate(`document.querySelector('input[name="archived"]').checked`), true)
+  const topArchived = catalog.entries.filter((e) => e.archived).sort((a, b) => b.stars - a.stars)[0]
+  assert.ok(topArchived)
+  assert.ok(
+    await evaluate(
+      `Boolean(document.querySelector('.package[data-name=${JSON.stringify(topArchived.name)}]'))`,
+    ),
   )
   console.log(
     "License checks passed: legacy URL, pointer and keyboard multiselect, OR results, URL reload, and clearing all licenses.",

@@ -431,8 +431,7 @@ function App() {
   }, [reload])
   useEffect(() => {
     const url = new URL(location.href)
-    if (query) url.searchParams.set("q", query)
-    else url.searchParams.delete("q")
+    url.searchParams.set("q", query)
     history.replaceState(null, "", url)
     setLimit(30)
   }, [query])
