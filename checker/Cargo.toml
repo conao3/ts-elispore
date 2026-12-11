@@ -3,7 +3,14 @@ name = "elispore-check"
 version = "0.1.0"
 edition = "2021"
 publish = false
-include = ["src/**", "build.rs", "melpazoid.json", ".leanfran/cache/**", "lean/**"]
+include = [
+  "src/**",
+  "build.rs",
+  "melpazoid.json",
+  ".leanfran/rust/cache/**",
+  "leanfran.manifest.json",
+  "lean/**",
+]
 
 [dependencies]
 leanfran = "0.16"
