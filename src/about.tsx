@@ -72,6 +72,14 @@ export function About({ checks }: { checks: Checks | null }) {
           need Emacs itself (byte-compilation, checkdoc, package-lint, loading) are not run. Results
           are cached and updated weekly for new and changed packages.
         </p>
+        <p>
+          For failure rates across the catalog, a minimal passing template, and a two-step check
+          workflow combining Elispore with Emacs batch checks, see{" "}
+          <Link href="https://s.conao3.com/blog/2026/972250">
+            Checklist for Passing MELPA Rules and melpazoid on Your Emacs Package
+          </Link>
+          .
+        </p>
         {checks && (
           <>
             <h3 id="required-checks">Required checks</h3>
