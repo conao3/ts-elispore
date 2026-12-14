@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 const siteUrl = "https://elispore.conao3.com/"
 const aboutUrl = new URL("about/", siteUrl).href
-const aboutTitle = "About — Elispore"
+const aboutTitle = "About | Elispore"
 const aboutDescription =
   "How Elispore collects Emacs packages from GitHub and runs Lean-defined package checks based on MELPA, GNU ELPA, and Emacs Lisp conventions."
 const aboutOpenGraph: Record<string, string> = {
