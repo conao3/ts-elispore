@@ -186,7 +186,7 @@ function PackageRow({
         <span className="stars">
           <span className="star-count">
             <Star size={14} aria-hidden="true" />
-            {stars ?? "—"}
+            {stars ?? "-"}
           </span>
           {score && (
             <span
@@ -206,7 +206,7 @@ function PackageRow({
           )}
         </span>
         <time dateTime={entry.updated} title={entry.updated}>
-          {entry.updated ? relativeTime(entry.updated) : "—"}
+          {entry.updated ? relativeTime(entry.updated) : "-"}
         </time>
         <ChevronDown className="chevron" size={16} aria-hidden="true" />
       </div>
@@ -692,7 +692,7 @@ function App() {
                       <ul>
                         {prefix.packages.map(({ name, sources }) => (
                           <li key={name}>
-                            <strong>{name}</strong> —{" "}
+                            <strong>{name}</strong>:{" "}
                             {sources.map((source) => sourceLabels[source]).join(", ")}
                           </li>
                         ))}
