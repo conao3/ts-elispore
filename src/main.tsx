@@ -49,25 +49,9 @@ import { About } from "./about"
 import { checksSchema, checkScore, entryChecks } from "./checks"
 import type { Checks } from "./checks"
 import { PackageChecks } from "./package-checks"
+import { Footer, Github } from "./footer"
 
 const yearAgo = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10)
-function Github({ size = 16 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M9 19c-4.3 1.3-4.3-2.2-6-2.7M15 22v-3.9a3.4 3.4 0 0 0-.9-2.7c3-.3 6.2-1.5 6.2-7A5.4 5.4 0 0 0 18.8 4a5 5 0 0 0-.1-3S17.5.7 15 2.4a13.4 13.4 0 0 0-7 0C5.5.7 4.3 1 4.3 1a5 5 0 0 0-.1 3 5.4 5.4 0 0 0-1.5 3.8c0 5.5 3.2 6.7 6.2 7A3.4 3.4 0 0 0 8 17.5V22" />
-    </svg>
-  )
-}
 function PackageRow({
   entry,
   checks,
@@ -605,16 +589,26 @@ function App() {
     <>
       <header>
         <div className="header-inner">
-          <Link className="brand" href="/" aria-label="Elispore home">
-            <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="M12 1v22M1 12h22M4 4l16 16M4 20L20 4"
-                stroke="currentColor"
-                strokeWidth="2"
-              />
-            </svg>
-            elispore
-          </Link>
+          <div className="brand-group">
+            <Link className="brand" href="/" aria-label="Elispore home">
+              <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M12 1v22M1 12h22M4 4l16 16M4 20L20 4"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                />
+              </svg>
+              elispore
+            </Link>
+            <Link
+              className="brand-author"
+              href="https://s.conao3.com/en/portfolio/"
+              target="_blank"
+              rel="noopener"
+            >
+              by conao3
+            </Link>
+          </div>
           <div className="catalog-meta">
             <span>{entries.length.toLocaleString("en")} packages</span>
             <span>
@@ -838,6 +832,7 @@ function App() {
           </main>
         </div>
       )}
+      <Footer />
     </>
   )
 }
