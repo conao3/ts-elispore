@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-15T02:00:41.877Z",
+  "generatedAt": "2026-12-15T04:05:41.228Z",
   "sources": [
     "language:\"Emacs Lisp\" stars:>=20 fork:false",
     "topic:emacs-package fork:false",
@@ -219,7 +219,7 @@
       "name": "aatmunbaxi/elff",
       "description": "ffmpeg client in emacs",
       "url": "https://github.com/aatmunbaxi/elff",
-      "stars": 3,
+      "stars": 4,
       "updated": "2026-12-14T20:31:23Z",
       "archived": false,
       "topics": [],
@@ -508,6 +508,19 @@
       "ownerType": "User"
     },
     {
+      "id": 1497026876,
+      "name": "Allen-Ye922/XIDE",
+      "description": "",
+      "url": "https://github.com/Allen-Ye922/XIDE",
+      "stars": 0,
+      "updated": "2026-12-15T02:58:42Z",
+      "archived": false,
+      "topics": [],
+      "license": null,
+      "language": "Emacs Lisp",
+      "ownerType": "User"
+    },
+    {
       "id": 71681718,
       "name": "alpha22jp/atomic-chrome",
       "description": "Edit text area on Chrome with Emacs using Atomic Chrome",
@@ -673,6 +686,19 @@
       "archived": false,
       "topics": ["emacs", "melpa"],
       "license": "GPL-3.0",
+      "language": "Emacs Lisp",
+      "ownerType": "User"
+    },
+    {
+      "id": 462205230,
+      "name": "AlynxZhou/alynx-emacsd",
+      "description": "Alynx's Emacs configurations.",
+      "url": "https://github.com/AlynxZhou/alynx-emacsd",
+      "stars": 8,
+      "updated": "2026-12-15T02:56:35Z",
+      "archived": false,
+      "topics": [],
+      "license": null,
       "language": "Emacs Lisp",
       "ownerType": "User"
     },
@@ -1017,19 +1043,6 @@
       "ownerType": "User"
     },
     {
-      "id": 1445895045,
-      "name": "astoff/elspell",
-      "description": "Hunspell-compatible spell checker in pure Emacs Lisp",
-      "url": "https://github.com/astoff/elspell",
-      "stars": 1,
-      "updated": "2026-12-14T18:28:40Z",
-      "archived": false,
-      "topics": [],
-      "license": null,
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
       "id": 81489219,
       "name": "atgreen/paperless",
       "description": "Emacs-assisted PDF document filing",
@@ -1133,71 +1146,6 @@
       "url": "https://github.com/avit-io/cartone",
       "stars": 0,
       "updated": "2026-12-14T21:58:08Z",
-      "archived": false,
-      "topics": [],
-      "license": null,
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
-      "id": 1494775024,
-      "name": "avit-io/concione",
-      "description": "Concione core engine",
-      "url": "https://github.com/avit-io/concione",
-      "stars": 0,
-      "updated": "2026-12-14T18:56:08Z",
-      "archived": false,
-      "topics": [],
-      "license": null,
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
-      "id": 1485949431,
-      "name": "avit-io/intonaco",
-      "description": "Emacs config",
-      "url": "https://github.com/avit-io/intonaco",
-      "stars": 0,
-      "updated": "2026-12-14T18:38:17Z",
-      "archived": false,
-      "topics": [],
-      "license": null,
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
-      "id": 1494840858,
-      "name": "avit-io/messo",
-      "description": "Un modello locale che agisce sul mondo solo per mezzo di Concione, in Emacs Lisp",
-      "url": "https://github.com/avit-io/messo",
-      "stars": 0,
-      "updated": "2026-12-14T18:26:08Z",
-      "archived": false,
-      "topics": [],
-      "license": null,
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
-      "id": 1496060307,
-      "name": "avit-io/ocra",
-      "description": "Ocra colors",
-      "url": "https://github.com/avit-io/ocra",
-      "stars": 0,
-      "updated": "2026-12-14T18:38:15Z",
-      "archived": false,
-      "topics": [],
-      "license": null,
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
-      "id": 1491056456,
-      "name": "avit-io/sinopia",
-      "description": "Improved Elisp",
-      "url": "https://github.com/avit-io/sinopia",
-      "stars": 0,
-      "updated": "2026-12-14T18:14:58Z",
       "archived": false,
       "topics": [],
       "license": null,
@@ -1314,7 +1262,7 @@
       "description": "Emacs mode for Bazel",
       "url": "https://github.com/bazel-contrib/bazel.el",
       "stars": 95,
-      "updated": "2026-12-14T23:56:10Z",
+      "updated": "2026-12-15T02:41:11Z",
       "archived": false,
       "topics": [],
       "license": "Apache-2.0",
@@ -1444,6 +1392,19 @@
         "terminal"
       ],
       "license": "GPL-3.0",
+      "language": "Emacs Lisp",
+      "ownerType": "User"
+    },
+    {
+      "id": 1495634123,
+      "name": "berenddeboer/org-gog",
+      "description": "Import Google Calendar events into editable Emacs Org files with gogcli, across multiple accounts.",
+      "url": "https://github.com/berenddeboer/org-gog",
+      "stars": 1,
+      "updated": "2026-12-15T03:55:16Z",
+      "archived": false,
+      "topics": [],
+      "license": null,
       "language": "Emacs Lisp",
       "ownerType": "User"
     },
@@ -1914,6 +1875,19 @@
       "ownerType": "User"
     },
     {
+      "id": 1495158956,
+      "name": "Chris-Peralta/incant.el",
+      "description": "",
+      "url": "https://github.com/Chris-Peralta/incant.el",
+      "stars": 0,
+      "updated": "2026-12-15T02:31:32Z",
+      "archived": false,
+      "topics": [],
+      "license": "AGPL-3.0",
+      "language": "Emacs Lisp",
+      "ownerType": "User"
+    },
+    {
       "id": 50911543,
       "name": "Christoph-D/latex-unicode-math-mode",
       "description": "Emacs minor mode for entering unicode math symbols",
@@ -1932,36 +1906,10 @@
       "description": "Unofficial Guix channel for 86Box",
       "url": "https://github.com/chungy/86box-guix",
       "stars": 0,
-      "updated": "2026-12-15T01:00:33Z",
+      "updated": "2026-12-15T03:00:33Z",
       "archived": false,
       "topics": [],
       "license": null,
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
-      "id": 1486884017,
-      "name": "ChyuWei/herdrel",
-      "description": "Manage persistent AI coding agents and terminal sessions in Emacs. A native frontend for Herdr Core.",
-      "url": "https://github.com/ChyuWei/herdrel",
-      "stars": 2,
-      "updated": "2026-12-14T19:09:30Z",
-      "archived": false,
-      "topics": [
-        "ai-agents",
-        "claude-code",
-        "codex",
-        "coding-agents",
-        "emacs",
-        "emacs-lisp",
-        "ghostel",
-        "hc",
-        "herdr",
-        "herdr-core",
-        "pi-agent",
-        "terminal-multiplexer"
-      ],
-      "license": "GPL-3.0",
       "language": "Emacs Lisp",
       "ownerType": "User"
     },
@@ -1970,7 +1918,7 @@
       "name": "clojure-emacs/cider",
       "description": "The Clojure Interactive Development Environment that Rocks for Emacs",
       "url": "https://github.com/clojure-emacs/cider",
-      "stars": 3684,
+      "stars": 3683,
       "updated": "2026-12-12T11:49:18Z",
       "archived": false,
       "topics": ["cider", "clojure", "clojure-development", "emacs", "emacs-lisp"],
@@ -3476,19 +3424,6 @@
       "ownerType": "User"
     },
     {
-      "id": 1496564204,
-      "name": "davidwholm/org-mode",
-      "description": "Org mode fork with Typst math, blocks and live previews (branch typst)",
-      "url": "https://github.com/davidwholm/org-mode",
-      "stars": 0,
-      "updated": "2026-12-14T17:28:25Z",
-      "archived": false,
-      "topics": [],
-      "license": "GPL-3.0",
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
       "id": 294740617,
       "name": "daviwil/emacs-from-scratch",
       "description": "An example of a fully custom Emacs configuration developed live on YouTube!",
@@ -4014,6 +3949,19 @@
       "ownerType": "User"
     },
     {
+      "id": 1315389800,
+      "name": "eee-vvv/doom",
+      "description": "doom emacs config",
+      "url": "https://github.com/eee-vvv/doom",
+      "stars": 0,
+      "updated": "2026-12-15T02:24:12Z",
+      "archived": false,
+      "topics": [],
+      "license": null,
+      "language": "Emacs Lisp",
+      "ownerType": "User"
+    },
+    {
       "id": 140335776,
       "name": "EFLS/zetteldeft",
       "description": "A Zettelkasten system! Or rather, some functions on top of the emacs deft package.",
@@ -4201,6 +4149,19 @@
       "updated": "2026-08-09T04:47:36Z",
       "archived": false,
       "topics": ["elisp", "emacs", "startpage"],
+      "license": "GPL-3.0",
+      "language": "Emacs Lisp",
+      "ownerType": "Organization"
+    },
+    {
+      "id": 490791249,
+      "name": "emacs-eask/packaging",
+      "description": "Packaging for Eask CLI",
+      "url": "https://github.com/emacs-eask/packaging",
+      "stars": 10,
+      "updated": "2026-12-15T01:44:55Z",
+      "archived": false,
+      "topics": ["eask", "packaging", "publish"],
       "license": "GPL-3.0",
       "language": "Emacs Lisp",
       "ownerType": "Organization"
@@ -5175,19 +5136,6 @@
       "ownerType": "Organization"
     },
     {
-      "id": 1465025732,
-      "name": "EyoelYT/magit-git-graph",
-      "description": "",
-      "url": "https://github.com/EyoelYT/magit-git-graph",
-      "stars": 0,
-      "updated": "2026-12-14T17:44:46Z",
-      "archived": false,
-      "topics": [],
-      "license": null,
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
       "id": 523780805,
       "name": "f4ban/codespaces.el",
       "description": "Emacs support for easy access to GitHub Codespaces.",
@@ -5210,6 +5158,19 @@
       "archived": false,
       "topics": ["emacs-theme", "faces", "kanagawa", "melpa", "theme"],
       "license": "GPL-3.0",
+      "language": "Emacs Lisp",
+      "ownerType": "User"
+    },
+    {
+      "id": 811481000,
+      "name": "fakeGenuis/doom",
+      "description": "",
+      "url": "https://github.com/fakeGenuis/doom",
+      "stars": 1,
+      "updated": "2026-12-15T01:22:59Z",
+      "archived": false,
+      "topics": [],
+      "license": null,
       "language": "Emacs Lisp",
       "ownerType": "User"
     },
@@ -5653,15 +5614,15 @@
       "ownerType": "User"
     },
     {
-      "id": 1222712433,
-      "name": "germanD/knayawp.el",
-      "description": "Germán's opinionated wrapper for magit + vterm + claude.el",
-      "url": "https://github.com/germanD/knayawp.el",
+      "id": 1250386048,
+      "name": "gempesaw/agent-shell-dashboard",
+      "description": "",
+      "url": "https://github.com/gempesaw/agent-shell-dashboard",
       "stars": 0,
-      "updated": "2026-12-14T18:40:55Z",
+      "updated": "2026-12-15T02:28:00Z",
       "archived": false,
       "topics": [],
-      "license": "MIT",
+      "license": null,
       "language": "Emacs Lisp",
       "ownerType": "User"
     },
@@ -5863,6 +5824,19 @@
       "license": null,
       "language": "Emacs Lisp",
       "ownerType": "Organization"
+    },
+    {
+      "id": 618979448,
+      "name": "gsilvers/me",
+      "description": "",
+      "url": "https://github.com/gsilvers/me",
+      "stars": 1,
+      "updated": "2026-12-15T02:19:20Z",
+      "archived": false,
+      "topics": [],
+      "license": null,
+      "language": "Emacs Lisp",
+      "ownerType": "User"
     },
     {
       "id": 175767217,
@@ -6191,7 +6165,7 @@
       "description": "Emacs viewer and editor for HWP, PDF, EPUB, XLSX, PPTX and DOCX",
       "url": "https://github.com/hwiorn/emacs-office-reader",
       "stars": 0,
-      "updated": "2026-12-14T23:51:27Z",
+      "updated": "2026-12-15T04:00:12Z",
       "archived": false,
       "topics": [],
       "license": "GPL-3.0",
@@ -6400,19 +6374,6 @@
       "ownerType": "User"
     },
     {
-      "id": 1495247419,
-      "name": "jado4810/perl-ts-mode",
-      "description": "Major mode for Perl with Treesit, derived from CPerl-mode",
-      "url": "https://github.com/jado4810/perl-ts-mode",
-      "stars": 0,
-      "updated": "2026-12-14T18:52:09Z",
-      "archived": false,
-      "topics": [],
-      "license": "GPL-3.0",
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
       "id": 48630110,
       "name": "jakebox/org-preview-html",
       "description": "Automatically preview org-exported HTML files within Emacs.",
@@ -6602,7 +6563,7 @@
       "description": "",
       "url": "https://github.com/jamescherti/jc-dev",
       "stars": 0,
-      "updated": "2026-12-14T20:21:45Z",
+      "updated": "2026-12-15T02:10:18Z",
       "archived": false,
       "topics": [],
       "license": "MIT",
@@ -7581,6 +7542,19 @@
       "ownerType": "User"
     },
     {
+      "id": 1454767851,
+      "name": "junyi-hou/emacs-omnigent",
+      "description": "An emacs client for omnigent",
+      "url": "https://github.com/junyi-hou/emacs-omnigent",
+      "stars": 0,
+      "updated": "2026-12-15T02:50:51Z",
+      "archived": false,
+      "topics": [],
+      "license": null,
+      "language": "Emacs Lisp",
+      "ownerType": "User"
+    },
+    {
       "id": 35791401,
       "name": "jupl/helm-gitignore",
       "description": " Helm interface for generating .gitignore files",
@@ -8113,6 +8087,19 @@
       "updated": "2025-09-15T11:07:10Z",
       "archived": false,
       "topics": ["emacs", "emacs-package"],
+      "license": "GPL-3.0",
+      "language": "Emacs Lisp",
+      "ownerType": "User"
+    },
+    {
+      "id": 1302050103,
+      "name": "lanceberge/consult-jj",
+      "description": "",
+      "url": "https://github.com/lanceberge/consult-jj",
+      "stars": 11,
+      "updated": "2026-12-15T02:44:36Z",
+      "archived": false,
+      "topics": [],
       "license": "GPL-3.0",
       "language": "Emacs Lisp",
       "ownerType": "User"
@@ -9062,19 +9049,6 @@
       "ownerType": "User"
     },
     {
-      "id": 1469028151,
-      "name": "Massolari/neoment.el",
-      "description": "A Matrix client for Emacs, ported from Neoment",
-      "url": "https://github.com/Massolari/neoment.el",
-      "stars": 0,
-      "updated": "2026-12-14T18:54:41Z",
-      "archived": false,
-      "topics": [],
-      "license": null,
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
       "id": 593962742,
       "name": "matchcase/bocchi-theme",
       "description": "An Emacs theme inspired by Bocchi the Rock! and Lavender",
@@ -9764,19 +9738,6 @@
       "ownerType": "User"
     },
     {
-      "id": 42178010,
-      "name": "mrkkrp/modalka",
-      "description": "Modal editing your way",
-      "url": "https://github.com/mrkkrp/modalka",
-      "stars": 304,
-      "updated": "2026-12-14T18:01:26Z",
-      "archived": false,
-      "topics": ["emacs", "modal-editing"],
-      "license": null,
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
       "id": 1112219635,
       "name": "mscfd/emacs-f90-ts-mode",
       "description": "Emacs tree-sitter mode for fortran",
@@ -9842,6 +9803,19 @@
       "ownerType": "User"
     },
     {
+      "id": 620088479,
+      "name": "mzyd/xah-emacs",
+      "description": "",
+      "url": "https://github.com/mzyd/xah-emacs",
+      "stars": 0,
+      "updated": "2026-12-15T02:06:29Z",
+      "archived": false,
+      "topics": [],
+      "license": null,
+      "language": "Emacs Lisp",
+      "ownerType": "User"
+    },
+    {
       "id": 1409526615,
       "name": "n0w1ht/readq",
       "description": "incremental reading for Emacs",
@@ -9850,6 +9824,19 @@
       "updated": "2026-12-14T19:41:09Z",
       "archived": false,
       "topics": ["anki", "emacs", "emacs-package", "productivity", "supermemo"],
+      "license": null,
+      "language": "Emacs Lisp",
+      "ownerType": "User"
+    },
+    {
+      "id": 270484736,
+      "name": "nabeo/dot.emacs",
+      "description": "my dot.emacs",
+      "url": "https://github.com/nabeo/dot.emacs",
+      "stars": 1,
+      "updated": "2026-12-15T02:11:40Z",
+      "archived": false,
+      "topics": [],
       "license": null,
       "language": "Emacs Lisp",
       "ownerType": "User"
@@ -10106,26 +10093,6 @@
       "archived": true,
       "topics": ["emacs", "emacs-package", "org-mode", "org-roam"],
       "license": "GPL-3.0",
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
-      "id": 264873674,
-      "name": "NightMachinery/doom.d",
-      "description": "My somewhat modular emacs config.",
-      "url": "https://github.com/NightMachinery/doom.d",
-      "stars": 5,
-      "updated": "2026-12-14T17:37:53Z",
-      "archived": false,
-      "topics": [
-        "doom-emacs",
-        "dotfiles",
-        "emacs",
-        "emacs-configuration",
-        "emacs-customizations",
-        "emacs-lisp"
-      ],
-      "license": null,
       "language": "Emacs Lisp",
       "ownerType": "User"
     },
@@ -10525,15 +10492,15 @@
       "ownerType": "User"
     },
     {
-      "id": 968486193,
-      "name": "paniash/dotemacs",
-      "description": "My personal computing environment",
-      "url": "https://github.com/paniash/dotemacs",
+      "id": 1361934349,
+      "name": "PalaceChan/fleet",
+      "description": "Agent orchestration from emacs with eca",
+      "url": "https://github.com/PalaceChan/fleet",
       "stars": 0,
-      "updated": "2026-12-14T17:48:41Z",
+      "updated": "2026-12-15T02:30:18Z",
       "archived": false,
-      "topics": ["emacs"],
-      "license": null,
+      "topics": [],
+      "license": "MIT",
       "language": "Emacs Lisp",
       "ownerType": "User"
     },
@@ -10595,19 +10562,6 @@
       "license": "MIT",
       "language": "Emacs Lisp",
       "ownerType": "User"
-    },
-    {
-      "id": 2710838,
-      "name": "pdee/pdee",
-      "description": "Python Development Emacs Environment",
-      "url": "https://github.com/pdee/pdee",
-      "stars": 51,
-      "updated": "2026-12-14T17:52:46Z",
-      "archived": false,
-      "topics": [],
-      "license": "GPL-3.0",
-      "language": "Emacs Lisp",
-      "ownerType": "Organization"
     },
     {
       "id": 167830161,
@@ -11247,7 +11201,7 @@
       "description": "Emacs package for synchronizing Org Mode course content to Canvas LMS via its REST API",
       "url": "https://github.com/ransomts/org-canvas",
       "stars": 3,
-      "updated": "2026-12-15T01:50:09Z",
+      "updated": "2026-12-15T04:01:13Z",
       "archived": false,
       "topics": ["canvas-lms", "education", "elisp", "emacs", "org-mode"],
       "license": "GPL-3.0",
@@ -11515,6 +11469,19 @@
       "ownerType": "User"
     },
     {
+      "id": 828390871,
+      "name": "robert-nogueira/emacs-dots",
+      "description": "⚙️ emacs configs, terminal setups and dev tools",
+      "url": "https://github.com/robert-nogueira/emacs-dots",
+      "stars": 16,
+      "updated": "2026-12-15T02:00:52Z",
+      "archived": false,
+      "topics": [],
+      "license": null,
+      "language": "Emacs Lisp",
+      "ownerType": "User"
+    },
+    {
       "id": 230588817,
       "name": "ROCKTAKEY/grugru",
       "description": "Rotate text at point in Emacs.",
@@ -11716,6 +11683,19 @@
       "url": "https://github.com/sabof/org-bullets",
       "stars": 725,
       "updated": "2021-03-04T17:48:20Z",
+      "archived": false,
+      "topics": [],
+      "license": null,
+      "language": "Emacs Lisp",
+      "ownerType": "User"
+    },
+    {
+      "id": 73770456,
+      "name": "sachac/emacs-news",
+      "description": "Weekly Emacs news",
+      "url": "https://github.com/sachac/emacs-news",
+      "stars": 50,
+      "updated": "2026-12-15T02:13:36Z",
       "archived": false,
       "topics": [],
       "license": null,
@@ -12092,7 +12072,7 @@
       "description": "A canvas where coding agents show their work, in Emacs.",
       "url": "https://github.com/smyrgeorge/agent-ui",
       "stars": 28,
-      "updated": "2026-12-15T01:31:12Z",
+      "updated": "2026-12-15T03:35:08Z",
       "archived": false,
       "topics": [
         "acp",
@@ -12120,7 +12100,7 @@
       "description": "The work on an issue in jobs and steps, some of them an LLM, run by Emacs.",
       "url": "https://github.com/smyrgeorge/agent-workflow",
       "stars": 3,
-      "updated": "2026-12-14T23:33:07Z",
+      "updated": "2026-12-15T03:06:06Z",
       "archived": false,
       "topics": [
         "acp",
@@ -12149,7 +12129,7 @@
       "description": "A crew of coding agents on one project, run from one app in Emacs.",
       "url": "https://github.com/smyrgeorge/agent-workspace",
       "stars": 4,
-      "updated": "2026-12-15T01:06:31Z",
+      "updated": "2026-12-15T04:01:16Z",
       "archived": false,
       "topics": [
         "acp",
@@ -12310,6 +12290,19 @@
       "ownerType": "User"
     },
     {
+      "id": 210208235,
+      "name": "srfi-explorations/emacs-srfi",
+      "description": "Scheme Requests for Implementation browser in Emacs",
+      "url": "https://github.com/srfi-explorations/emacs-srfi",
+      "stars": 10,
+      "updated": "2026-12-15T01:06:55Z",
+      "archived": false,
+      "topics": [],
+      "license": "MIT",
+      "language": "Emacs Lisp",
+      "ownerType": "Organization"
+    },
+    {
       "id": 14579096,
       "name": "sshaw/git-link",
       "description": "Emacs package to get the GitHub/Bitbucket/GitLab/... URL for a buffer location",
@@ -12404,7 +12397,7 @@
       "description": "a org mode babel binding for the storth lang",
       "url": "https://github.com/storth-lang/ob-storth",
       "stars": 1,
-      "updated": "2026-12-14T18:48:34Z",
+      "updated": "2026-12-15T02:43:28Z",
       "archived": false,
       "topics": [],
       "license": "GPL-3.0",
@@ -12876,6 +12869,19 @@
       "ownerType": "User"
     },
     {
+      "id": 1488270853,
+      "name": "tmhourglass/sorvin-emacs",
+      "description": "通过AI生成的Emacs配置，使用use-package管理和优化",
+      "url": "https://github.com/tmhourglass/sorvin-emacs",
+      "stars": 0,
+      "updated": "2026-12-15T02:22:11Z",
+      "archived": false,
+      "topics": [],
+      "license": null,
+      "language": "Emacs Lisp",
+      "ownerType": "User"
+    },
+    {
       "id": 866629172,
       "name": "tninja/aider.el",
       "description": "AI assisted programming in Emacs with Aider",
@@ -13006,6 +13012,19 @@
       "ownerType": "User"
     },
     {
+      "id": 1497220758,
+      "name": "travnewmatic/emacs-hermes",
+      "description": "fork of https://git.thanosapollo.org/emacs-hermes/",
+      "url": "https://github.com/travnewmatic/emacs-hermes",
+      "stars": 0,
+      "updated": "2026-12-15T03:49:36Z",
+      "archived": false,
+      "topics": [],
+      "license": "GPL-3.0",
+      "language": "Emacs Lisp",
+      "ownerType": "User"
+    },
+    {
       "id": 202243318,
       "name": "Trevoke/org-gtd.el",
       "description": "A package for using GTD with org-mode ",
@@ -13089,7 +13108,7 @@
       "description": "Emacs based configuration management",
       "url": "https://github.com/tzz/monk",
       "stars": 0,
-      "updated": "2026-12-14T23:09:33Z",
+      "updated": "2026-12-15T02:19:08Z",
       "archived": false,
       "topics": [],
       "license": "NOASSERTION",
@@ -13119,19 +13138,6 @@
       "archived": false,
       "topics": ["emacs", "emacs-package", "jira", "jira-rest-api"],
       "license": "GPL-3.0",
-      "language": "Emacs Lisp",
-      "ownerType": "User"
-    },
-    {
-      "id": 1494986120,
-      "name": "vasily-fedorov/emacs-a2ui",
-      "description": "",
-      "url": "https://github.com/vasily-fedorov/emacs-a2ui",
-      "stars": 0,
-      "updated": "2026-12-14T17:58:48Z",
-      "archived": false,
-      "topics": [],
-      "license": "Apache-2.0",
       "language": "Emacs Lisp",
       "ownerType": "User"
     },
@@ -13348,6 +13354,19 @@
       "updated": "2026-11-17T22:10:38Z",
       "archived": false,
       "topics": [],
+      "license": "GPL-3.0",
+      "language": "Emacs Lisp",
+      "ownerType": "User"
+    },
+    {
+      "id": 1343530461,
+      "name": "vritser/dsh-emacs",
+      "description": "An Emacs client for DeepSeek Harness",
+      "url": "https://github.com/vritser/dsh-emacs",
+      "stars": 57,
+      "updated": "2026-12-15T03:29:33Z",
+      "archived": false,
+      "topics": ["dsh", "dsh-plugin", "emacs"],
       "license": "GPL-3.0",
       "language": "Emacs Lisp",
       "ownerType": "User"
