@@ -1,6 +1,6 @@
 /*
   X-Content-Type-Options: nosniff
-  Referrer-Policy: no-referrer
+  Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
   Content-Security-Policy: default-src 'self'; img-src 'self' https://github.com https://avatars.githubusercontent.com data:; style-src 'self' 'unsafe-inline'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'
   Link: <https://elispore.conao3.com/sitemap.xml>; rel="sitemap"; type="application/xml", <https://elispore.conao3.com/llms.txt>; rel="describedby"; type="text/plain"
