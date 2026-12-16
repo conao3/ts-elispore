@@ -39,7 +39,13 @@ import { catalogSchema, sourceLabels, sourceSchema } from "./catalog"
 import type { Entry } from "./catalog"
 import { deriveCategories } from "./categories"
 import { normalizeTopic } from "./topics"
-import { checkPrefix, parseQuery, searchEntries, setQualifier } from "./query"
+import {
+  checkPrefix,
+  parseQuery,
+  searchEntries,
+  setQualifier,
+  setSelectedQualifiers,
+} from "./query"
 import type { Filter } from "./query"
 import { installationExample } from "./snippet"
 import type { SnippetFormat, SnippetMethod } from "./snippet"
@@ -50,6 +56,7 @@ import { checksSchema, checkScore, entryChecks } from "./checks"
 import type { Checks } from "./checks"
 import { PackageChecks } from "./package-checks"
 import { Footer, Github } from "./footer"
+import { isSortOrder, readSearchState, writeSearchState } from "./search-state"
 
 const yearAgo = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10)
 function PackageRow({
@@ -380,12 +387,10 @@ function App() {
   const [entries, setEntries] = useState<Entry[]>([]),
     [date, setDate] = useState(""),
     [loading, setLoading] = useState(true),
-    [loadError, setLoadError] = useState(""),
+    [loadError, setLoadError] = useState(false),
     [reload, setReload] = useState(0)
-  const [query, setQuery] = useState(
-    () => new URLSearchParams(location.search).get("q") ?? "-archived:true",
-  )
-  const [sort, setSort] = useState("stars"),
+  const [query, setQuery] = useState(() => readSearchState(new URL(location.href)).query)
+  const [sort, setSort] = useState(() => readSearchState(new URL(location.href)).sort),
     [limit, setLimit] = useState(30),
     [mobileFilters, setMobileFilters] = useState(false),
     [openIds, setOpenIds] = useState(new Set<number>())
@@ -393,20 +398,20 @@ function App() {
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
-    setLoadError("")
+    setLoadError(false)
     fetch("/catalog.json", { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error("Could not load the package catalog.")
         return response.json()
       })
       .then((value: unknown) => {
+        if (controller.signal.aborted) return
         const catalog = catalogSchema.parse(value)
         setEntries(catalog.entries)
         setDate(catalog.generatedAt)
       })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted)
-          setLoadError(error instanceof Error ? error.message : "Could not load the catalog.")
+      .catch(() => {
+        if (!controller.signal.aborted) setLoadError(true)
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false)
@@ -414,30 +419,43 @@ function App() {
     return () => controller.abort()
   }, [reload])
   useEffect(() => {
-    const url = new URL(location.href)
-    url.searchParams.set("q", query)
-    history.replaceState(null, "", url)
+    if (location.pathname.replace(/\/$/, "") !== "/about") {
+      const url = writeSearchState(new URL(location.href), { query, sort })
+      if (url.href !== location.href) history.replaceState(history.state, "", url)
+    }
     setLimit(30)
-  }, [query])
+  }, [query, sort])
   useEffect(() => {
-    const pop = () => setQuery(new URLSearchParams(location.search).get("q") ?? "-archived:true")
-    const key = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault()
-        input.current?.focus()
-        input.current?.select()
-      }
+    const pop = () => {
+      const state = readSearchState(new URL(location.href))
+      setQuery(state.query)
+      setSort(state.sort)
     }
     addEventListener("popstate", pop)
-    addEventListener("keydown", key)
-    return () => {
-      removeEventListener("popstate", pop)
-      removeEventListener("keydown", key)
-    }
+    return () => removeEventListener("popstate", pop)
   }, [])
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (
+        !mobileFilters &&
+        !event.defaultPrevented &&
+        !event.isComposing &&
+        (event.metaKey || event.ctrlKey) &&
+        event.key.toLowerCase() === "k" &&
+        input.current
+      ) {
+        event.preventDefault()
+        input.current.focus()
+        input.current.select()
+      }
+    }
+    addEventListener("keydown", key)
+    return () => removeEventListener("keydown", key)
+  }, [mobileFilters])
   const state = useMemo(() => {
     try {
-      return { filters: parseQuery(query), results: searchEntries(entries, query, sort), error: "" }
+      const filters = parseQuery(query)
+      return { filters, results: searchEntries(entries, filters, sort), error: "" }
     } catch (error) {
       return {
         filters: [],
@@ -507,12 +525,7 @@ function App() {
         value={sources}
         onChange={(values) => {
           try {
-            setQuery(
-              values.reduce(
-                (query, value) => setQualifier(query, "source", value, true),
-                setQualifier(query, "source", ""),
-              ),
-            )
+            setQuery(setSelectedQualifiers(query, "source", values))
           } catch {
             input.current?.focus()
           }
@@ -532,12 +545,7 @@ function App() {
         value={licenses}
         onChange={(values) => {
           try {
-            setQuery(
-              values.reduce(
-                (query, value) => setQualifier(query, "license", value, true),
-                setQualifier(query, "license", ""),
-              ),
-            )
+            setQuery(setSelectedQualifiers(query, "license", values))
           } catch {
             input.current?.focus()
           }
@@ -741,7 +749,7 @@ function App() {
                 name="sort"
                 value={sort}
                 onChange={(value) => {
-                  if (value) setSort(String(value))
+                  if (isSortOrder(value)) setSort(value)
                 }}
               >
                 <Button id="sort" className="sort-trigger">
@@ -779,7 +787,7 @@ function App() {
                 </div>
               ) : loadError ? (
                 <div className="result-error" role="alert">
-                  <p>{loadError}</p>
+                  <p>Could not load the package catalog.</p>
                   <Button className="clear" onPress={() => setReload(reload + 1)}>
                     Try again
                   </Button>

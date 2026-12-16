@@ -128,11 +128,13 @@ export function readStagedEntries(root: string): StagedEntry[] {
 export function publishedCatalog(root: string): string {
   const discovery = catalogSchema.parse(readJson(join(root, "public/catalog.json")))
   const directories = directoriesSchema.parse(readJson(join(root, "examples/melpa-lisp-dirs.json")))
-  return (
-    JSON.stringify(
-      mergeCatalog(discovery, readStagedEntries(root), directories, readArchiveSnapshot(root)),
-    ) + "\n"
+  const merged = mergeCatalog(
+    discovery,
+    readStagedEntries(root),
+    directories,
+    readArchiveSnapshot(root),
   )
+  return JSON.stringify(catalogSchema.parse(merged)) + "\n"
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

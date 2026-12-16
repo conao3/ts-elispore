@@ -1,14 +1,17 @@
 import type { Entry } from "./catalog"
-import type { Filter } from "./query"
+import { packageNames, type Filter } from "./query"
 
 export type SnippetFormat = "leaf" | "use-package"
 export type SnippetMethod = "vc" | "archive"
 
 function matchingPackage(entry: Entry, filters: Filter[]) {
-  const names = new Set([
-    ...(entry.melpaRecipes?.map((recipe) => recipe.name) ?? []),
-    ...(entry.archives?.map((pkg) => pkg.name) ?? []),
-  ])
+  const names = packageNames(entry)
+  const exactName = names.find((name) =>
+    filters.some(
+      ({ key, value, exclude }) => key === "package" && !exclude && value === name.toLowerCase(),
+    ),
+  )
+  if (exactName) return exactName
   const terms = [
     ...new Set(
       filters.flatMap(({ key, value, exclude }) =>
@@ -16,7 +19,7 @@ function matchingPackage(entry: Entry, filters: Filter[]) {
       ),
     ),
   ]
-  const ranked = [...names]
+  const ranked = names
     .map((name) => {
       const normalized = name.toLowerCase()
       return {
@@ -30,7 +33,7 @@ function matchingPackage(entry: Entry, filters: Filter[]) {
     (a, b) =>
       b.matched - a.matched || Number(b.exact) - Number(a.exact) || a.name.length - b.name.length,
   )
-  return ranked[0]?.name ?? names.values().next().value
+  return ranked[0]?.name ?? names[0]
 }
 
 export function installationSnippet(
@@ -42,21 +45,31 @@ export function installationSnippet(
   return installationExample(entry, format, filters, method).code
 }
 
+function packageSymbol(name: string): string {
+  return /^(?:[+-]?\d|[+-]?\.\d)/.test(name) ? `\\${name}` : name
+}
+
 export function installationExample(
   entry: Entry,
   format: SnippetFormat,
   filters: Filter[],
   method: SnippetMethod,
 ) {
-  const name = matchingPackage(entry, filters) ?? entry.name.split("/").at(-1)!.replace(/\.el$/, "")
-  const symbol = /^\d/.test(name) ? `\\${name}` : name
-  const archives = entry.archives?.filter((pkg) => pkg.name === name) ?? []
+  const name = matchingPackage(entry, filters)
+  const sameName = (pkg: { name: string }) => pkg.name.toLowerCase() === name.toLowerCase()
+  const archives = entry.archives?.filter(sameName) ?? []
   const elpa = archives.filter((pkg) => pkg.source !== "melpa")
   const hasArchive = elpa.length > 0
+  if (!name || name === ".")
+    return {
+      code: null,
+      note: "No package name is available for an installation example.",
+      hasArchive,
+    }
   if (method === "archive" && hasArchive) {
-    return { code: `(${format} ${symbol}\n  :ensure t)`, hasArchive }
+    return { code: `(${format} ${packageSymbol(elpa[0].name)}\n  :ensure t)`, hasArchive }
   }
-  const recipe = entry.melpaRecipes?.find((recipe) => recipe.name === name)
+  const recipe = entry.melpaRecipes?.find(sameName)
   const melpa = archives.find((pkg) => pkg.source === "melpa")
   const melpaGit = melpa?.gitUrl
   const url =
@@ -75,5 +88,5 @@ export function installationExample(
     if (recipe.branch) options.push(`:branch ${JSON.stringify(recipe.branch)}`)
     if (recipe.lispDir) options.push(`:lisp-dir ${JSON.stringify(recipe.lispDir)}`)
   }
-  return { code: `(${format} ${symbol}\n  :vc (${options.join(" ")}))`, hasArchive }
+  return { code: `(${format} ${packageSymbol(name)}\n  :vc (${options.join(" ")}))`, hasArchive }
 }

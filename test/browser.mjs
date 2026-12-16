@@ -56,6 +56,8 @@ const browser = spawn(
     "--headless",
     "--no-sandbox",
     "--disable-gpu",
+    "--disable-background-networking",
+    ...(process.argv[2] ? [] : ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"]),
     "--remote-debugging-port=0",
     `--user-data-dir=${profile}`,
     "about:blank",
@@ -140,7 +142,11 @@ try {
       if (await evaluate(expression)) return
       await new Promise((r) => setTimeout(r, 100))
     }
-    throw Error("Timed out: " + expression)
+    const location = await evaluate("location.href")
+    const diagnostic = await evaluate(
+      "document.querySelector('.result-error')?.textContent ?? document.title",
+    )
+    throw Error("Timed out: " + expression + " (" + location + ": " + diagnostic + ")")
   }
   async function edit(value) {
     await evaluate(
@@ -148,6 +154,22 @@ try {
     )
     await settle()
   }
+  // Provide deterministic avatars without visiting GitHub.
+  const avatar = Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="#76504b"/></svg>',
+  ).toString("base64")
+  socket.addEventListener("message", async (event) => {
+    const message = JSON.parse(event.data)
+    if (message.method === "Fetch.requestPaused") {
+      await send("Fetch.fulfillRequest", {
+        requestId: message.params.requestId,
+        responseCode: 200,
+        responseHeaders: [{ name: "Content-Type", value: "image/svg+xml" }],
+        body: avatar,
+      })
+    }
+  })
+  await send("Fetch.enable", { patterns: [{ urlPattern: "https://github.com/*.png?size=80" }] })
   await send("Runtime.enable")
   await send("Emulation.setDeviceMetricsOverride", {
     width: 1440,
@@ -241,7 +263,37 @@ try {
   console.log(
     "License checks passed: legacy URL, pointer and keyboard multiselect, OR results, URL reload, and clearing all licenses.",
   )
-  await send("Page.navigate", { url: origin + "/?q=repo:agda/agda%20annotation" })
+  await send("Page.navigate", { url: origin + "/?q=-license:mit&sort=name&ref=sample" })
+  await waitFor(
+    `document.querySelector('#sort')?.textContent==='Name A–Z' && Boolean(document.querySelector('.package'))`,
+  )
+  await click(`.license-group label:has(input[value="${otherLicense}"])`)
+  assert.equal(
+    await evaluate("new URL(location.href).searchParams.get('q')"),
+    `-license:mit license:${otherLicense}`,
+  )
+  await click("#sort")
+  await key("Home", "Home", 36)
+  await key("ArrowDown", "ArrowDown", 40)
+  await key("Enter", "Enter", 13)
+  await waitFor(`document.querySelector('#sort')?.textContent==='Recently updated'`)
+  assert.equal(await evaluate("new URL(location.href).searchParams.get('sort')"), "updated")
+  assert.equal(await evaluate("new URL(location.href).searchParams.get('ref')"), "sample")
+  await evaluate(
+    "history.pushState({sample:true}, '', '/?q=other&sort=name'); dispatchEvent(new PopStateEvent('popstate'))",
+  )
+  await waitFor(
+    `document.querySelector('#query')?.value==='other' && document.querySelector('#sort')?.textContent==='Name A–Z'`,
+  )
+  await evaluate("history.back()")
+  await waitFor(
+    `document.querySelector('#query')?.value.startsWith('-license:mit') && document.querySelector('#sort')?.textContent==='Recently updated'`,
+  )
+
+  console.log(
+    "Shareable search checks passed: URL sort, keyboard selection, Back, and preserved exclusions.",
+  )
+  await send("Page.navigate", { url: origin + "/?q=package:annotation" })
   await waitFor(
     `document.querySelector('.package[data-name="agda/agda"]') && document.querySelector('#count').textContent==='1 package'`,
   )
@@ -817,7 +869,7 @@ try {
   const aboutDescription =
     "How Elispore collects Emacs packages from GitHub and runs Lean-defined package checks based on MELPA, GNU ELPA, and Emacs Lisp conventions."
   assert.deepEqual(aboutHead, {
-    title: "About — Elispore",
+    title: "About | Elispore",
     canonical: ["https://elispore.conao3.com/about/"],
     description: aboutDescription,
     ogDescription: aboutDescription,

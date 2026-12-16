@@ -135,16 +135,30 @@ test("quotes values added through controls", () => {
 test("rejects non-web links but accepts upstreams outside GitHub", () => {
   for (const url of ["javascript:alert(1)", "file:///tmp/package"])
     expect(
-      catalogSchema.safeParse({ generatedAt: "now", sources: [], entries: [{ ...entry, url }] })
-        .success,
+      catalogSchema.safeParse({
+        generatedAt: "2026-10-11T00:00:00Z",
+        sources: [],
+        entries: [{ ...entry, url }],
+      }).success,
     ).toBe(false)
   expect(
     catalogSchema.safeParse({
-      generatedAt: "now",
+      generatedAt: "2026-10-11T00:00:00Z",
       sources: [],
       entries: [{ ...entry, url: "https://codeberg.org/owner/package" }],
     }).success,
   ).toBe(true)
+})
+
+test("requires valid catalog timestamps, unique IDs, and nonnegative integer star counts", () => {
+  const snapshot = { generatedAt: "2026-10-11T00:00:00Z", sources: [], entries: [entry] }
+  expect(catalogSchema.safeParse(snapshot).success).toBe(true)
+  expect(catalogSchema.safeParse({ ...snapshot, generatedAt: "not-a-date" }).success).toBe(false)
+  expect(catalogSchema.safeParse({ ...snapshot, entries: [entry, entry] }).success).toBe(false)
+  for (const metadata of [{ stars: -1 }, { stars: 0.1 }, { updated: "2026-02-30T00:00:00Z" }])
+    expect(
+      catalogSchema.safeParse({ ...snapshot, entries: [{ ...entry, ...metadata }] }).success,
+    ).toBe(false)
 })
 
 test("checks exact and hyphen-prefixed package names against all sources", () => {

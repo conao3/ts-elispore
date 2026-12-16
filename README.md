@@ -41,6 +41,10 @@ _Light theme with fictional sample data._
 
 Search package names and repository metadata, or use qualifiers like `source:gnu-elpa`, `user:minad`, `topic:completion`, `license:gpl-3.0`, `pushed:>=2026-01-01`, `stars:>=1000`, and `language:"Emacs Lisp"`. Sidebar selections appear directly in the query. Enter one name to check exact names and hyphen-prefixed names across the whole catalog, independently of result filters. “Free in this catalog” is not a guarantee outside the indexed sources.
 
+Use `package:annotation` to match an exact package name, including packages that live in a differently named repository. An expanded result uses the named package for its installation example. Date and star ranges such as `pushed:2026-01-01..2026-01-31` and `stars:100..500` include both endpoints; use comparison operators only with single values.
+
+Copy the browser's URL to share the query and sort order together. Edits to the source and license checkboxes keep any exclusions you typed, such as `-source:melpa`.
+
 Click an owner to add a user filter, or a topic in an expanded row to add a topic filter. Select an `owner/repo` label to copy it without spaces. Rows expand in place and keep their geometry, and multiple rows can stay open for comparison.
 
 Categories show the ten most frequent informative catalog topics, plus any selected topic outside that list. Topic matching ignores case, drops a leading `emacs-` and a trailing plural `s`, folds theme variants such as `dark-theme` into `theme`, and maps `mode` and `major-mode` to `major-mode`. Category counts deduplicate aliases within each repository.

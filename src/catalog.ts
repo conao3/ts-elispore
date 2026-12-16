@@ -11,14 +11,16 @@ export const sourceLabels: Record<Source, string> = {
   "nongnu-elpa": "NonGNU ELPA",
 }
 export const packageNameSchema = z.string().regex(/^[a-zA-Z0-9@][a-zA-Z0-9@+_.-]*$/)
-const webUrl = z.url().refine((value) => ["https:", "http:"].includes(new URL(value).protocol))
+const webUrl = z.url({ protocol: /^https?$/ })
+const gitUrl = z.url({ protocol: /^(https?|git|ssh)$/ })
+const repositoryName = z.string().regex(/^[a-z0-9-]+\/[a-z0-9_.-]+$/i)
 export const archivePackageSchema = z.object({
   name: packageNameSchema,
   source: archiveSourceSchema,
   summary: z.string().optional(),
   version: z.string().optional(),
   url: webUrl.optional(),
-  gitUrl: z.string().optional(),
+  gitUrl: gitUrl.optional(),
 })
 export type ArchivePackage = z.infer<typeof archivePackageSchema>
 export const melpaRecipeSchema = z.object({
@@ -32,12 +34,12 @@ export const melpaRecipeSchema = z.object({
   lispDir: z.string().optional(),
 })
 export const entrySchema = z.object({
-  id: z.number(),
-  name: z.string(),
+  id: z.int(),
+  name: z.union([repositoryName, packageNameSchema]),
   description: z.string(),
   url: webUrl,
-  stars: z.number().optional(),
-  updated: z.string().optional(),
+  stars: z.int().nonnegative().optional(),
+  updated: z.iso.datetime().optional(),
   archived: z.boolean().optional(),
   topics: z.array(z.string()),
   license: z.string().nullable(),
@@ -48,8 +50,13 @@ export const entrySchema = z.object({
   sources: z.array(sourceSchema).optional(),
 })
 export const catalogSchema = z.object({
-  generatedAt: z.string(),
+  generatedAt: z.iso.datetime(),
   sources: z.array(z.string()),
-  entries: z.array(entrySchema),
+  entries: z
+    .array(entrySchema)
+    .refine(
+      (entries) => new Set(entries.map(({ id }) => id)).size === entries.length,
+      "Package IDs must be unique.",
+    ),
 })
 export type Entry = z.infer<typeof entrySchema>
