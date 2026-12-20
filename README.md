@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.png" alt="Elispore: find Emacs packages hosted on GitHub" width="880">
+  <img src="docs/assets/banner.png" alt="elispore: find Emacs packages hosted on GitHub" width="880">
 </p>
 
 <p align="center"><strong>Find Emacs packages hosted on GitHub</strong></p>
@@ -21,7 +21,7 @@
   <a href="#license">License</a>
 </p>
 
-# Elispore
+# elispore
 
 [elispore.conao3.com](https://elispore.conao3.com) searches MELPA, GNU ELPA, NonGNU ELPA, and GitHub for Emacs package names.
 
