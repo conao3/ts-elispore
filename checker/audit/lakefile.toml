@@ -10,6 +10,6 @@ name = "elispore_check"
 path = "../lean"
 
 [[require]]
-name = "assay"
+name = "leanassay"
 git = "https://github.com/conao3/lean-leanassay"
-rev = "fc0d05473917864cedb6d27e208c81de3e2a11af"
+rev = "da091b2d76c449ecb2894de1e7f9650c5a2edb0f"
