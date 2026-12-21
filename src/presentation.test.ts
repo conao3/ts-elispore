@@ -18,7 +18,7 @@ test("tokenization preserves snippets exactly, including empty input and escaped
     expect(tokens.some((t) => t.kind === "string")).toBe(true)
   }
   expect(tokenizeSnippet("")).toEqual([])
-  const unusual = '("a\\\"b" :url'
+  const unusual = '("a\\"b" :url'
   expect(
     tokenizeSnippet(unusual)
       .map((t) => t.text)
