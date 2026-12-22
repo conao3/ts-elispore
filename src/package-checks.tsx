@@ -23,6 +23,11 @@ const statusLabels: Record<Status, string> = {
   clear: "Not found",
 }
 
+const sourceListFormatter = new Intl.ListFormat("en", {
+  style: "long",
+  type: "conjunction",
+})
+
 function status(pkg: PackageCheck, rule: Rule): Status {
   if (pkg.skipped?.includes(rule.id)) return "skip"
   const failed = pkg.failed.includes(rule.id)
@@ -71,6 +76,7 @@ function RuleTable({
   label: string
   header: boolean
 }) {
+  const hasDistinctNames = new Set(packages.map((pkg) => pkg.name.toLowerCase())).size > 1
   return (
     <table className="check-table" aria-label={label}>
       <thead className={header && packages.length > 1 ? undefined : "sr-only"}>
@@ -78,7 +84,9 @@ function RuleTable({
           <th scope="col">Check</th>
           {packages.map((pkg) => (
             <th scope="col" key={pkg.key}>
-              {sourceLabels[pkg.source]}
+              {hasDistinctNames
+                ? `${sourceLabels[pkg.source]} (${pkg.name})`
+                : sourceLabels[pkg.source]}
             </th>
           ))}
         </tr>
@@ -101,6 +109,7 @@ export function PackageChecks({ packages, report }: { packages: PackageCheck[]; 
   const advice = report.rules.filter(
     (rule) => rule.level === "advice" && checked.some((pkg) => pkg.failed.includes(rule.id)),
   )
+  const uniqueSources = [...new Set(checked.map((pkg) => sourceLabels[pkg.source]))]
   return (
     <section className="package-checks" aria-label="Package checks">
       <div className="checks-header">
@@ -148,7 +157,7 @@ export function PackageChecks({ packages, report }: { packages: PackageCheck[]; 
               <div>
                 <strong>Every required check passes</strong>
                 <span>
-                  Checked in {checked.map((pkg) => sourceLabels[pkg.source]).join(" and ")} /{" "}
+                  Checked in {sourceListFormatter.format(uniqueSources)} /{" "}
                   {advice.length === 0
                     ? "no melpazoid advice"
                     : `${advice.length} melpazoid advice`}

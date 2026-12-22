@@ -73,10 +73,10 @@ describe("package checks", () => {
     expect(checkScore(packages.toReversed(), report.rules)).toEqual({ passed: 1, total: 2 })
   })
   it("selects the first successful package in source order", () => {
-    const packages: PackageCheck[] = ["github", "nongnu-elpa", "gnu-elpa", "melpa"].map(
+    const packages: PackageCheck[] = (["github", "nongnu-elpa", "gnu-elpa", "melpa"] as const).map(
       (source, index) => ({
         key: `${source}/pkg`,
-        source: source as PackageCheck["source"],
+        source,
         name: "pkg",
         version: "1",
         failed: index % 2 ? ["footer"] : [],

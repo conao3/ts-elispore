@@ -1,6 +1,12 @@
 import { expect, test } from "vite-plus/test"
 import type { Entry } from "./catalog"
-import { parseQuery, searchEntries, setQualifier, setSelectedQualifiers } from "./query"
+import {
+  checkPrefix,
+  parseQuery,
+  searchEntries,
+  setQualifier,
+  setSelectedQualifiers,
+} from "./query"
 import { installationExample } from "./snippet"
 
 const entry: Entry = {
@@ -45,6 +51,79 @@ test("matches an inferred package name when the repository has no published name
     archives: undefined,
   }
   expect(searchEntries([inferred], "package:example-mode", "name")).toEqual([inferred])
+})
+
+test("checkPrefix registers unbuilt melpaRecipes and suppresses monorepo inferred names", () => {
+  const unbuiltMonorepo: Entry = {
+    id: 10,
+    name: "owner/monorepo-kit",
+    url: "https://github.com/owner/monorepo-kit",
+    description: "Monorepo with unbuilt MELPA recipe",
+    license: "GPL-3.0",
+    language: "Emacs Lisp",
+    topics: [],
+    sources: ["github", "melpa"],
+    melpaRecipes: [{ name: "unbuilt-child", fetcher: "github", repo: "owner/monorepo-kit" }],
+  }
+  const githubOnly: Entry = {
+    id: 11,
+    name: "owner/solo-pkg.el",
+    url: "https://github.com/owner/solo-pkg.el",
+    description: "GitHub only",
+    license: "MIT",
+    language: "Emacs Lisp",
+    topics: [],
+    sources: ["github"],
+  }
+  expect(checkPrefix([unbuiltMonorepo, githubOnly], parseQuery("unbuilt"))).toEqual({
+    prefix: "unbuilt",
+    packages: [{ name: "unbuilt-child", sources: ["melpa"] }],
+  })
+  expect(checkPrefix([unbuiltMonorepo, githubOnly], parseQuery("monorepo-kit"))).toEqual({
+    prefix: "monorepo-kit",
+    packages: [],
+  })
+  expect(checkPrefix([unbuiltMonorepo, githubOnly], parseQuery("solo-pkg"))).toEqual({
+    prefix: "solo-pkg",
+    packages: [{ name: "solo-pkg", sources: ["github"] }],
+  })
+})
+
+test("validates source: values and treats archived:undefined entries as archived:false", () => {
+  expect(() => parseQuery("source:nongnu")).toThrow(/Use a valid source:/)
+  expect(() => parseQuery("source:elpa")).toThrow(/Use a valid source:/)
+  expect(parseQuery("source:nongnu-elpa")).toMatchObject([
+    { key: "source", value: "nongnu-elpa", exclude: false },
+  ])
+
+  const archiveOnly: Entry = {
+    id: -10,
+    name: "ada-mode",
+    url: "https://elpa.gnu.org/packages/ada-mode.html",
+    description: "Ada mode",
+    license: null,
+    language: "Emacs Lisp",
+    topics: [],
+    sources: ["gnu-elpa"],
+    archived: undefined,
+  }
+  const archivedRepo: Entry = {
+    ...entry,
+    id: 99,
+    archived: true,
+  }
+  expect(searchEntries([archiveOnly, archivedRepo], "archived:false", "name")).toEqual([
+    archiveOnly,
+  ])
+  expect(searchEntries([archiveOnly, archivedRepo], "archived:true", "name")).toEqual([
+    archivedRepo,
+  ])
+})
+
+test("rejects mid-token quotation marks with a clear diagnostic", () => {
+  for (const invalid of ['foo"bar"', '"foo"bar', 'topic:foo"bar"', 'topic:"foo"bar']) {
+    expect(() => parseQuery(invalid)).toThrow(/quotation mark/i)
+  }
 })
 
 test("keeps exclusions and sibling qualifiers when changing checkbox selections", () => {

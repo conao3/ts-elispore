@@ -22,11 +22,12 @@ function readJson(file: string): unknown {
   return JSON.parse(readFileSync(file, "utf8"))
 }
 
+function formTree(form: Form): unknown {
+  return form.kind === "list" ? form.value.map(formTree) : [form.kind, form.value]
+}
+
 function fileSpec(files?: string) {
-  function tree(form: Form): unknown {
-    return form.kind === "list" ? form.value.map(tree) : [form.kind, form.value]
-  }
-  return files === undefined ? undefined : JSON.stringify(readList(files).map(tree))
+  return files === undefined ? undefined : JSON.stringify(readList(files).map(formTree))
 }
 
 export function archiveEntryId(source: string, name: string): number {
@@ -130,7 +131,7 @@ export function mergeCatalog(
   return {
     generatedAt: discovery.generatedAt,
     sources: [...discovery.sources, ...Object.values(archiveUrls)],
-    entries: [...entries.values()].sort(
+    entries: [...entries.values()].toSorted(
       (a, b) => a.name.localeCompare(b.name, "en") || a.id - b.id,
     ),
   }

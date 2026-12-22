@@ -1,5 +1,6 @@
 import type { Entry } from "./catalog"
 import { normalizeTopic } from "./topics"
+
 const acronyms: Record<string, string> = {
   html: "HTML",
   lsp: "LSP",
@@ -40,15 +41,27 @@ const genericTopics = new Set(
   ].map(normalizeTopic),
 )
 
-export function deriveCategories(entries: Pick<Entry, "topics">[], selectedTopics: string[] = []) {
+export function countCatalogTopics(
+  entries: readonly Pick<Entry, "topics">[],
+): ReadonlyMap<string, number> {
   const counts = new Map<string, number>()
   for (const entry of entries) {
-    for (const topic of new Set(entry.topics.map(normalizeTopic)))
+    for (const topic of new Set(entry.topics.map(normalizeTopic))) {
       counts.set(topic, (counts.get(topic) ?? 0) + 1)
+    }
   }
+  return counts
+}
+
+export function deriveCategories(
+  entries: readonly Pick<Entry, "topics">[],
+  selectedTopics: readonly string[] = [],
+  precomputedCounts?: ReadonlyMap<string, number>,
+) {
+  const counts = precomputedCounts ?? countCatalogTopics(entries)
   const topics = [...counts.keys()]
     .filter((topic) => !genericTopics.has(topic))
-    .sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b))
+    .toSorted((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || a.localeCompare(b))
     .slice(0, 10)
   for (const topic of selectedTopics.map(normalizeTopic)) {
     if (topic && !topics.includes(topic)) topics.push(topic)
@@ -62,10 +75,25 @@ export function deriveCategories(entries: Pick<Entry, "topics">[], selectedTopic
           : topic === "major-mode"
             ? "Major modes"
             : Object.hasOwn(acronyms, topic)
-              ? acronyms[topic]
+              ? (acronyms[topic] ?? topic)
               : topic.charAt(0).toUpperCase() + topic.slice(1).replaceAll("-", " "),
       topic,
       count: counts.get(topic) ?? 0,
     })),
   ]
+}
+
+export function deriveLicenseOptions(
+  entries: readonly Pick<Entry, "license">[],
+  limit = 5,
+): string[] {
+  const counts = new Map<string, number>()
+  for (const { license } of entries) {
+    if (!license || license === "NOASSERTION") continue
+    counts.set(license, (counts.get(license) ?? 0) + 1)
+  }
+  return [...counts.entries()]
+    .toSorted(([a, countA], [b, countB]) => countB - countA || a.localeCompare(b, "en"))
+    .slice(0, limit)
+    .map(([license]) => license)
 }

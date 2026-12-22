@@ -7,6 +7,10 @@ import { readStagedEntries, type StagedEntry } from "./catalog-import.ts"
 import { api, repositoryField } from "./catalog.ts"
 import { graphqlBatchResultSchema, graphqlLookup } from "./github-graphql.ts"
 
+function directoryDepth(directory: string): number {
+  return directory ? directory.split("/").length : 0
+}
+
 function candidateDirectories(name: string, files?: string) {
   const directories = new Map([
     ["", 2],
@@ -22,11 +26,15 @@ function candidateDirectories(name: string, files?: string) {
     if (directory) directories.set(directory, 1)
     else if (posix.matchesGlob(`${name}.el`, pattern)) directories.set("", 0)
   }
-  const depth = (directory: string) => (directory ? directory.split("/").length : 0)
-  return [...directories].map(([path, priority]) => ({ path, priority, depth: depth(path) }))
+  return [...directories].map(([path, priority]) => ({
+    path,
+    priority,
+    depth: directoryDepth(path),
+  }))
 }
 
-const directoryFieldsSchema = z.record(z.string(), z.object({ __typename: z.string() }).nullable())
+const directoryObjectSchema = z.record(z.string(), z.string())
+const directoryFieldsSchema = z.record(z.string(), directoryObjectSchema.nullable())
 const resultSchema = graphqlBatchResultSchema(directoryFieldsSchema)
 
 export function resolveDirectories(entries: StagedEntry[], query: (query: string) => unknown) {
@@ -57,7 +65,7 @@ export function resolveDirectories(entries: StagedEntry[], query: (query: string
       if (result === null && missing.has(key)) continue
       if (!result || directories.some((_, index) => !(`d${index}` in result)))
         throw new Error(`Incomplete GitHub response for ${melpa.name}`)
-      const found = directories.filter((_, index) => result[`d${index}`]?.__typename === "Blob")
+      const found = directories.filter((_, index) => result[`d${index}`]?.["__typename"] === "Blob")
       const compare = (a: (typeof found)[number], b: (typeof found)[number]) =>
         a.priority - b.priority || a.depth - b.depth
       found.sort(compare)
@@ -67,7 +75,7 @@ export function resolveDirectories(entries: StagedEntry[], query: (query: string
       }
     }
   }
-  return Object.fromEntries([...resolved].sort(([a], [b]) => a.localeCompare(b, "en")))
+  return Object.fromEntries([...resolved].toSorted(([a], [b]) => a.localeCompare(b, "en")))
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -14,6 +14,7 @@ export function readList(source: string) {
       cursor = tokens.lastIndex
       if (!/^[\s;]/.test(match[0])) return { token: match[0], start }
     }
+    return undefined
   }
   function read({ token, start }: NonNullable<ReturnType<typeof next>>): Form {
     if (token === "(") {

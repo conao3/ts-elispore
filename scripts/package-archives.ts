@@ -36,17 +36,18 @@ const recipeHosts: Record<string, string> = {
 export function safeUrl(value?: string, protocols = ["https:", "http:"]) {
   const url = value && URL.parse(value)
   if (url && protocols.includes(url.protocol) && !url.username && !url.password) return url.href
+  return undefined
 }
 
 export function githubRepositoryName(url?: string) {
   const parsed = url && URL.parse(url)
-  if (!parsed || parsed.hostname !== "github.com") return
+  if (!parsed || parsed.hostname !== "github.com") return undefined
   return /^\/([\w.-]+\/[\w.-]+)\/?$/.exec(parsed.pathname)?.[1]?.replace(/\.git$/i, "")
 }
 
 function knownGitUrl(url?: string) {
   const safe = safeUrl(url, ["http:", "https:", "git:", "ssh:"])
-  if (!safe) return
+  if (!safe) return undefined
   const { hostname, pathname, protocol } = new URL(safe)
   if (
     protocol === "git:" ||
@@ -56,6 +57,7 @@ function knownGitUrl(url?: string) {
     (["gitlab.com", "codeberg.org", "git.sr.ht"].includes(hostname) && !pathname.includes("/-/"))
   )
     return safe
+  return undefined
 }
 
 export function parseMelpa(recipes: unknown, archive: unknown): ArchiveRecord[] {
@@ -134,6 +136,7 @@ function readData(input: string) {
       offset = expression.lastIndex
       if (!/^[\s;]/.test(match[0])) return match[0]
     }
+    return undefined
   }
   function read(token: string, depth: number): unknown {
     if (depth > 32) throw new Error("ELPA archive nesting limit exceeded")

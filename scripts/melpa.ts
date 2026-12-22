@@ -55,6 +55,7 @@ export function githubRepository(recipe: ReturnType<typeof parseRecipe>) {
         : undefined
   if (repo && /^[a-z0-9-]+\/[a-z0-9_.-]+$/i.test(repo) && !/\/\.{1,2}$/.test(repo)) return repo
   if (recipe.fetcher === "github") throw new Error("Expected a GitHub owner/repository")
+  return undefined
 }
 
 export function convertShard(
@@ -67,7 +68,7 @@ export function convertShard(
   const names = readdirSync(input, { withFileTypes: true })
     .filter((entry) => entry.isFile() && !entry.name.startsWith("."))
     .map((entry) => entry.name)
-    .sort()
+    .toSorted()
   if (
     !Number.isSafeInteger(start) ||
     !Number.isSafeInteger(end) ||

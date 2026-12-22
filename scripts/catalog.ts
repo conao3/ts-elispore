@@ -168,7 +168,7 @@ function refresh() {
     const response = graphqlLookup(`{ ${fields.join("\n")} }`, api)
     packages.push(...filterBatchWithPackageFiles(batch, response))
   }
-  const entries = packages.map(githubCatalogEntry).sort((a, b) => a.name.localeCompare(b.name))
+  const entries = packages.map(githubCatalogEntry).toSorted((a, b) => a.name.localeCompare(b.name))
   if (existsSync("public/catalog.json")) {
     const previous = catalogSchema.parse(JSON.parse(readFileSync("public/catalog.json", "utf8")))
     assertNoExcessiveShrinkage({ github: previous.entries.length }, { github: entries.length })

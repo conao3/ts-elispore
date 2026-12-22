@@ -4,7 +4,7 @@ import { packageNames, type Filter } from "./query"
 export type SnippetFormat = "leaf" | "use-package"
 export type SnippetMethod = "vc" | "archive"
 
-function matchingPackage(entry: Entry, filters: Filter[]) {
+export function matchingPackage(entry: Entry, filters: Filter[]): string {
   const names = packageNames(entry)
   const exactName = names.find((name) =>
     filters.some(
@@ -33,7 +33,7 @@ function matchingPackage(entry: Entry, filters: Filter[]) {
     (a, b) =>
       b.matched - a.matched || Number(b.exact) - Number(a.exact) || a.name.length - b.name.length,
   )
-  return ranked[0]?.name ?? names[0]
+  return ranked[0]?.name ?? names[0] ?? ""
 }
 
 export function installationSnippet(
@@ -59,15 +59,16 @@ export function installationExample(
   const sameName = (pkg: { name: string }) => pkg.name.toLowerCase() === name.toLowerCase()
   const archives = entry.archives?.filter(sameName) ?? []
   const elpa = archives.filter((pkg) => pkg.source !== "melpa")
-  const hasArchive = elpa.length > 0
+  const firstElpa = elpa[0]
+  const hasArchive = firstElpa !== undefined
   if (!name || name === ".")
     return {
       code: null,
       note: "No package name is available for an installation example.",
       hasArchive,
     }
-  if (method === "archive" && hasArchive) {
-    return { code: `(${format} ${packageSymbol(elpa[0].name)}\n  :ensure t)`, hasArchive }
+  if (method === "archive" && firstElpa) {
+    return { code: `(${format} ${packageSymbol(firstElpa.name)}\n  :ensure t)`, hasArchive }
   }
   const recipe = entry.melpaRecipes?.find(sameName)
   const melpa = archives.find((pkg) => pkg.source === "melpa")

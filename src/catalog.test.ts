@@ -258,7 +258,7 @@ test("ranks matching MELPA recipes by the number of terms, exact name, then shor
     ["vertico", "vertico-prescient"],
     ["vertico vertico-prescient-extension", "vertico-prescient-extension"],
     ["nonexistent", "prescient"],
-  ]) {
+  ] as const) {
     expect(installationSnippet(imported, "leaf", parseQuery(query))).toBe(
       `(leaf ${name}\n  :vc (:url "https://github.com/minad/vertico"))`,
     )
@@ -268,17 +268,18 @@ test("ranks matching MELPA recipes by the number of terms, exact name, then shor
 const published = catalogSchema.parse(
   JSON.parse(publishedCatalog(fileURLToPath(new URL("..", import.meta.url)))),
 )
-const ada = published.entries.find((entry) => entry.name === "ada-mode")!
+const ada = published.entries.find((item) => item.name === "ada-mode")!
 
-test("does not treat unknown repository activity as zero stars, an early push, or not archived", () => {
+test("does not treat unknown repository activity as zero stars or an early push, while defaulting missing archived to false", () => {
   expect(ada.stars).toBeUndefined()
   expect(ada.updated).toBeUndefined()
   expect(ada.archived).toBeUndefined()
-  for (const query of ["stars:0", "pushed:<2026-01-01", "archived:false"]) {
+  for (const query of ["stars:0", "pushed:<2026-01-01", "archived:true"]) {
     expect(searchEntries([ada], query, "stars")).toEqual([])
     expect(searchEntries([ada], `-${query}`, "stars")).toEqual([ada])
   }
-  expect(searchEntries([ada], "-archived:true", "stars")).toEqual([ada])
+  expect(searchEntries([ada], "archived:false", "stars")).toEqual([ada])
+  expect(searchEntries([ada], "-archived:false", "stars")).toEqual([])
   const known = { ...entry, stars: 0, updated: "2025-01-01T00:00:00Z" }
   for (const sort of ["stars", "updated"])
     expect(searchEntries([ada, known], "", sort)).toEqual([known, ada])
@@ -306,11 +307,11 @@ test.each([
 ])(
   "generates the installation example from the real %s recipe",
   (name, repository, branch, directory) => {
-    const entry = published.entries.find((entry) => entry.name === repository)!
-    const melpa = entry.melpaRecipes?.find((recipe) => recipe.name === name)
+    const found = published.entries.find((item) => item.name === repository)!
+    const melpa = found.melpaRecipes?.find((recipe) => recipe.name === name)
     expect(melpa).toBeDefined()
     const imported = {
-      ...entry,
+      ...found,
       melpaRecipes: [{ name: "other-package", fetcher: "github" }, melpa!],
     }
     const options = [

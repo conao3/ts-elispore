@@ -1,4 +1,4 @@
-import { packageNameSchema, type Entry, type Source } from "./catalog"
+import { packageNameSchema, sourceSchema, type Entry, type Source } from "./catalog"
 import { normalizeTopic } from "./topics"
 
 export type Filter = { raw: string; key: string | null; value: string; exclude: boolean }
@@ -15,6 +15,7 @@ const supported = new Set([
   "language",
   "source",
 ])
+
 export function tokenize(value: string): string[] {
   const tokens: string[] = []
   let current = "",
@@ -42,23 +43,48 @@ const qualifier = /^(-?)([a-z]+):([\s\S]*)$/i
 const comparison = /^(>=|<=|>|<)?(.+)$/
 
 function unquote(value: string): string {
-  return (
-    value.startsWith('"') && value.endsWith('"')
-      ? value.slice(1, -1).replace(/\\(["\\])/g, "$1")
-      : value
-  ).toLowerCase()
+  if (!value.startsWith('"')) {
+    if (value.includes('"')) {
+      throw new Error("Unexpected quotation mark inside a search term.")
+    }
+    return value.toLowerCase()
+  }
+  let out = ""
+  let escaped = false
+  for (let i = 1; i < value.length; i++) {
+    const char = value[i]!
+    if (escaped) {
+      out += char === '"' || char === "\\" ? char : `\\${char}`
+      escaped = false
+      continue
+    }
+    if (char === "\\") {
+      escaped = true
+      continue
+    }
+    if (char === '"') {
+      if (i !== value.length - 1) {
+        throw new Error("Unexpected quotation mark inside a search term.")
+      }
+      return out.toLowerCase()
+    }
+    out += char
+  }
+  throw new Error("Close the quotation mark to finish your query.")
 }
 
 function parseDate(value: string): string | undefined {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined
   const timestamp = Date.parse(value)
   if (Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value)
     return value
+  return undefined
 }
 
 function parseStars(value: string): number | undefined {
   const number = Number(value)
   if (/^\d+$/.test(value) && Number.isSafeInteger(number)) return number
+  return undefined
 }
 
 function comparisonPredicate<T extends string | number>(
@@ -67,17 +93,19 @@ function comparisonPredicate<T extends string | number>(
 ): ((value: T | undefined) => boolean) | undefined {
   if (condition.includes("..")) {
     const [lower, upper, ...rest] = condition.split("..")
+    if (lower === undefined || upper === undefined) return undefined
     const lo = parse(lower),
       hi = parse(upper)
     if (!rest.length && lo !== undefined && hi !== undefined && lo <= hi)
       return (value) => value !== undefined && value >= lo && value <= hi
-    return
+    return undefined
   }
   const match = comparison.exec(condition)
-  if (!match) return
+  if (!match) return undefined
   const [, operator, target] = match
+  if (target === undefined) return undefined
   const right = parse(target)
-  if (right === undefined) return
+  if (right === undefined) return undefined
   return (value) =>
     value !== undefined &&
     (operator === ">="
@@ -98,13 +126,17 @@ export function parseQuery(value: string): Filter[] {
       const term = unquote(raw)
       return term.trim() ? [{ raw, key: null, value: term, exclude: false }] : []
     }
-    const key = match[2].toLowerCase(),
-      tokenValue = unquote(match[3])
+    const rawKey = match[2] ?? ""
+    const rawValue = match[3] ?? ""
+    const key = rawKey.toLowerCase(),
+      tokenValue = unquote(rawValue)
     if (!supported.has(key))
       throw new Error(`Unsupported filter: ${key}. Use ${[...supported].join(", ")}.`)
     if (!tokenValue.trim()) throw new Error(`Enter a value for ${key}:.`)
     if (key === "archived" && !["true", "false"].includes(tokenValue))
       throw new Error("Use archived:true or archived:false.")
+    if (key === "source" && !sourceSchema.safeParse(tokenValue).success)
+      throw new Error(`Use a valid source: ${sourceSchema.options.join(", ")}.`)
     if (key === "package" && !packageNameSchema.safeParse(tokenValue).success)
       throw new Error("Use an exact package name, such as package:annotation.")
     if (key === "pushed" && !comparisonPredicate(tokenValue, parseDate))
@@ -130,7 +162,7 @@ export function setQualifier(
   exclude = false,
 ): string {
   let tokens = tokenize(query)
-  if (!append) tokens = tokens.filter((token) => qualifier.exec(token)?.[2].toLowerCase() !== key)
+  if (!append) tokens = tokens.filter((token) => qualifier.exec(token)?.[2]?.toLowerCase() !== key)
   if (value) {
     const token = qualifierToken(key, value, exclude)
     if (!tokens.some((existing) => existing.toLowerCase() === token.toLowerCase()))
@@ -142,7 +174,7 @@ export function setQualifier(
 export function setSelectedQualifiers(query: string, key: string, values: string[]): string {
   const tokens = tokenize(query).filter((token) => {
     const match = qualifier.exec(token)
-    return match?.[2].toLowerCase() !== key || match[1] === "-"
+    return match?.[2]?.toLowerCase() !== key || match[1] === "-"
   })
   tokens.push(...[...new Set(values)].map((value) => qualifierToken(key, value)))
   return tokens.join(" ")
@@ -203,7 +235,7 @@ function matchFilters(filters: Filter[]): (entry: Entry) => boolean {
         break
       }
       case "archived":
-        match = (entry) => entry.archived === (value === "true")
+        match = (entry) => (entry.archived ?? false) === (value === "true")
         break
       case "pushed": {
         const predicate = comparisonPredicate(value, parseDate)
@@ -258,11 +290,16 @@ export function matches(entry: Entry, filters: Filter[]): boolean {
   return matchFilters(filters)(entry)
 }
 
+function byEntryName(a: Entry, b: Entry) {
+  return a.name.localeCompare(b.name, "en") || a.id - b.id
+}
+
 export function checkPrefix(entries: Entry[], filters: Filter[]) {
   const terms = filters.filter(({ key, exclude, value }) => key === null && !exclude && value)
-  if (terms.length !== 1) return
-  const prefix = terms[0].value.replace(/-+$/, "")
-  if (!packageNameSchema.safeParse(prefix).success) return
+  const firstTerm = terms[0]
+  if (terms.length !== 1 || !firstTerm) return undefined
+  const prefix = firstTerm.value.replace(/-+$/, "")
+  if (!packageNameSchema.safeParse(prefix).success) return undefined
   const found = new Map<string, Set<Source>>()
   function add(name: string, source: Source) {
     name = name.toLowerCase()
@@ -273,30 +310,35 @@ export function checkPrefix(entries: Entry[], filters: Filter[]) {
   }
   for (const entry of entries) {
     for (const pkg of entry.archives ?? []) add(pkg.name, pkg.source)
-    if (entry.sources?.includes("github")) add(inferredPackageName(entry), "github")
+    for (const recipe of entry.melpaRecipes ?? []) add(recipe.name, "melpa")
+    if (
+      !entry.melpaRecipes?.length &&
+      !entry.archives?.length &&
+      entry.sources?.includes("github")
+    ) {
+      add(inferredPackageName(entry), "github")
+    }
   }
   return {
     prefix,
-    packages: Array.from(found, ([name, sources]) => ({ name, sources: [...sources] })).sort(
+    packages: Array.from(found, ([name, sources]) => ({ name, sources: [...sources] })).toSorted(
       (a, b) => a.name.localeCompare(b.name, "en"),
     ),
   }
 }
+
 export function searchEntries(entries: Entry[], query: string | Filter[], sort: string): Entry[] {
   const filters = typeof query === "string" ? parseQuery(query) : query
-  function byName(a: Entry, b: Entry) {
-    return a.name.localeCompare(b.name, "en") || a.id - b.id
-  }
   return entries
     .filter(matchFilters(filters))
-    .sort((a, b) =>
+    .toSorted((a, b) =>
       sort === "stars"
         ? Number(a.stars === undefined) - Number(b.stars === undefined) ||
           (b.stars ?? 0) - (a.stars ?? 0) ||
-          byName(a, b)
+          byEntryName(a, b)
         : sort === "updated"
           ? (b.updated ? Date.parse(b.updated) : -Infinity) -
-              (a.updated ? Date.parse(a.updated) : -Infinity) || byName(a, b)
-          : byName(a, b),
+              (a.updated ? Date.parse(a.updated) : -Infinity) || byEntryName(a, b)
+          : byEntryName(a, b),
     )
 }

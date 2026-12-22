@@ -1,0 +1,63 @@
+import { Link } from "react-aria-components"
+import { Github } from "../footer"
+
+export function Header({
+  packageCount,
+  refreshedDate,
+  isAboutPage,
+}: {
+  packageCount: number
+  refreshedDate: string
+  isAboutPage: boolean
+}) {
+  return (
+    <header>
+      <div className="header-inner">
+        <div className="brand-group">
+          <Link className="brand" href="/" aria-label="Elispore home">
+            <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 1v22M1 12h22M4 4l16 16M4 20L20 4"
+                stroke="currentColor"
+                strokeWidth="2"
+              />
+            </svg>
+            elispore
+          </Link>
+          <Link
+            className="brand-author"
+            href="https://s.conao3.com/en/portfolio/"
+            target="_blank"
+            rel="noopener"
+          >
+            by conao3
+          </Link>
+        </div>
+        <div className="catalog-meta">
+          {!isAboutPage && (
+            <>
+              <span>{packageCount.toLocaleString("en")} packages</span>
+              <span>
+                {refreshedDate
+                  ? `Refreshed ${new Date(refreshedDate).toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" })}`
+                  : "Loading catalog…"}
+              </span>
+            </>
+          )}
+        </div>
+        <Link className="add-recipe" href="/about/" aria-current={isAboutPage ? "page" : undefined}>
+          Add recipe
+        </Link>
+        <Link
+          className="source-link"
+          href="https://github.com/conao3/ts-elispore"
+          target="_blank"
+          rel="noopener"
+          aria-label="Source on GitHub"
+        >
+          <Github size={19} aria-hidden="true" />
+        </Link>
+      </div>
+    </header>
+  )
+}

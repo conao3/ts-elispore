@@ -5,6 +5,7 @@ import { readFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { once } from "node:events"
 import path from "node:path"
 const scratch = path.resolve(".claude-dev/scratch")
+const applies = (result, rule) => !(result.skipped ?? []).includes(rule.id)
 await mkdir(scratch, { recursive: true })
 const dist = path.resolve("dist")
 let checksMode = "ready"
@@ -113,9 +114,19 @@ try {
   async function settle() {
     await evaluate("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
   }
-  async function key(key, code, windowsVirtualKeyCode) {
-    await send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode })
-    await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode })
+  async function key(keyName, code, windowsVirtualKeyCode) {
+    await send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: keyName,
+      code,
+      windowsVirtualKeyCode,
+    })
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: keyName,
+      code,
+      windowsVirtualKeyCode,
+    })
     await settle()
   }
   async function click(selector) {
@@ -190,7 +201,7 @@ try {
     await evaluate(
       `Array.from(document.querySelectorAll(${JSON.stringify(licenseSelector)})).filter(e=>e.checked).map(e=>e.value).sort()`,
     ),
-    ["mit", otherLicense].sort((a, b) => a.localeCompare(b)),
+    ["mit", otherLicense].toSorted((a, b) => a.localeCompare(b)),
   )
   const combinedQuery = await evaluate("new URL(location.href).searchParams.get('q')")
   assert.ok(
@@ -253,7 +264,9 @@ try {
   assert.equal(await evaluate("document.querySelector('#query').value"), "")
   assert.equal(await evaluate("new URL(location.href).searchParams.get('q')"), "")
   assert.equal(await evaluate(`document.querySelector('input[name="archived"]').checked`), true)
-  const topArchived = catalog.entries.filter((e) => e.archived).sort((a, b) => b.stars - a.stars)[0]
+  const topArchived = catalog.entries
+    .filter((e) => e.archived)
+    .toSorted((a, b) => b.stars - a.stars)[0]
   assert.ok(topArchived)
   assert.ok(
     await evaluate(
@@ -441,22 +454,22 @@ try {
       `(()=>{const s=document.querySelector('.package > .package-row'),r=s.getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height}})()`,
     )
   const before = await measure()
-  for (const expected of [true, false, true]) {
+  for (const isExpanded of [true, false, true]) {
     await evaluate(`document.querySelector('.package > .package-row').click()`)
     await settle()
     assert.equal(
       await evaluate(`document.querySelector('.package').hasAttribute('data-expanded')`),
-      expected,
+      isExpanded,
     )
-    if (expected) {
+    if (isExpanded) {
       const rotation = await evaluate(
         `(()=>{const m=new DOMMatrix(getComputedStyle(document.querySelector('.chevron')).transform);return [m.a,m.b,m.c,m.d]})()`,
       )
       assert.ok(rotation.every((value, i) => Math.abs(value - [-1, 0, 0, -1][i]) < 0.001))
     }
     const after = await measure()
-    for (const key of Object.keys(before))
-      assert.ok(Math.abs(before[key] - after[key]) < 0.01, `${key} changed on toggle`)
+    for (const metric of Object.keys(before))
+      assert.ok(Math.abs(before[metric] - after[metric]) < 0.01, `${metric} changed on toggle`)
   }
   await evaluate(`document.querySelectorAll('.package > .package-row')[1].click()`)
   await settle()
@@ -610,9 +623,8 @@ try {
     "Package checks",
   )
   const verticoPackages = ["melpa/vertico", "gnu-elpa/vertico", "nongnu-elpa/vertico"]
-    .map((key) => checksReport.results[key])
+    .map((pkgKey) => checksReport.results[pkgKey])
     .filter((result) => result && result.error === undefined)
-  const applies = (result, rule) => !(result.skipped ?? []).includes(rule.id)
   const shownRequired = checksReport.rules.filter(
     (rule) => rule.level === "required" && verticoPackages.some((result) => applies(result, rule)),
   )
@@ -840,8 +852,8 @@ try {
   assert.equal(
     await evaluate(`Boolean(document.querySelector('.checks-perfect[role=status]'))`),
     marginaliaPerfect &&
-      ["gnu-elpa/marginalia", "nongnu-elpa/marginalia"].every((key) => {
-        const result = checksReport.results[key]
+      ["gnu-elpa/marginalia", "nongnu-elpa/marginalia"].every((pkgKey) => {
+        const result = checksReport.results[pkgKey]
         return (
           !result ||
           result.error !== undefined ||

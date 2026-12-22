@@ -4,16 +4,13 @@ import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { catalogSchema } from "../src/catalog.ts"
 import type { Entry } from "../src/catalog.ts"
+import { needsGithubRepositoryCheck } from "../src/checks.ts"
 import { publishedCatalog } from "./catalog-import.ts"
 
 export function githubOnlyRepositories(entries: Entry[]): string[] {
   return [
-    ...new Set(
-      entries
-        .filter((entry) => entry.sources?.length === 1 && entry.sources[0] === "github")
-        .map((entry) => entry.name),
-    ),
-  ].sort()
+    ...new Set(entries.filter(needsGithubRepositoryCheck).map((entry) => entry.name)),
+  ].toSorted()
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -25,6 +22,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const repositories = githubOnlyRepositories(catalog.entries)
   writeFileSync(list, repositories.join("\n") + "\n")
   console.log(`GitHub-only catalog entries: ${repositories.length}`)
+  const extraArgs = process.argv.slice(2)
+  if (extraArgs[0] === "--") extraArgs.shift()
   const result = spawnSync(
     "cargo",
     [
@@ -41,7 +40,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       "public/checks.json",
       "--output",
       "public/checks.json",
-      ...process.argv.slice(2),
+      ...extraArgs,
     ],
     { cwd: root, env: { ...process.env, LEANFRAN_OFFLINE: "1" }, stdio: "inherit" },
   )

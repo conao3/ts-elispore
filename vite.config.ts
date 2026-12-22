@@ -3,7 +3,8 @@ import react from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 import { publishedCatalog } from "./scripts/catalog-import.ts"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { join, relative } from "node:path"
+
 const siteUrl = "https://elispore.conao3.com/"
 const aboutUrl = new URL("about/", siteUrl).href
 const aboutTitle = "About | Elispore"
@@ -38,6 +39,16 @@ const aboutStructuredData = {
   ],
 }
 
+function isCatalogInputPath(root: string, filePath: string): boolean {
+  const rel = relative(root, filePath).replaceAll("\\", "/")
+  return (
+    rel === "public/catalog.json" ||
+    rel === "examples/melpa-lisp-dirs.json" ||
+    rel === "examples/package-archives.jsonl.gz" ||
+    rel.startsWith("examples/melpa/")
+  )
+}
+
 export default defineConfig({
   plugins: [
     react(),
@@ -63,7 +74,7 @@ export default defineConfig({
             .replace(
               /<meta\s+property="og:(title|type|url|image|image:alt|description)"[^>]*>/g,
               (_, property: string) =>
-                `<meta property="og:${property}" content="${aboutOpenGraph[property]}" />`,
+                `<meta property="og:${property}" content="${aboutOpenGraph[property] ?? ""}" />`,
             )
             .replace(
               /<script type="application\/ld\+json">[\s\S]*?<\/script>/,
@@ -77,12 +88,24 @@ export default defineConfig({
     {
       name: "elispore-catalog",
       configureServer(server) {
+        let cachedCatalog: string | null = null
+        const invalidate = (filePath: string) => {
+          if (isCatalogInputPath(server.config.root, filePath)) {
+            cachedCatalog = null
+          }
+        }
+        server.watcher.on("change", invalidate)
+        server.watcher.on("add", invalidate)
+        server.watcher.on("unlink", invalidate)
         server.middlewares.use((request, response, next) => {
-          if (request.url?.split("?")[0] !== "/catalog.json") return next()
+          if (request.url?.split("?")[0] !== "/catalog.json") {
+            next()
+            return
+          }
           try {
-            const catalog = publishedCatalog(server.config.root)
+            cachedCatalog ??= publishedCatalog(server.config.root)
             response.setHeader("Content-Type", "application/json")
-            response.end(catalog)
+            response.end(cachedCatalog)
           } catch (error) {
             next(error)
           }
@@ -101,11 +124,17 @@ export default defineConfig({
     semi: false,
     doubleQuote: true,
     sortPackageJson: false,
-    ignorePatterns: ["public/checks.json", "checker/target/**", "checker/lean/**"],
+    ignorePatterns: [".direnv/**", "public/checks.json", "checker/target/**", "checker/lean/**"],
   },
   lint: {
-    ignorePatterns: ["dist/**", ".claude-dev/**", "checker/target/**", "public/checks.json"],
-    categories: { correctness: "error" },
+    ignorePatterns: [
+      ".direnv/**",
+      "dist/**",
+      ".claude-dev/**",
+      "checker/target/**",
+      "public/checks.json",
+    ],
+    categories: { correctness: "error", suspicious: "warn" },
     options: { typeAware: true, typeCheck: true },
   },
   test: { include: ["src/**/*.test.ts"] },

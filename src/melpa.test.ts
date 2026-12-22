@@ -87,7 +87,7 @@ test("writes distinct recipe files for disjoint shards using actual GitHub entry
     })
     expect(readdirSync(output)).toEqual(["a.json"])
     expect(convertShard(input, output, 2, 3, lookup)).toEqual({ converted: 1, skipped: [] })
-    expect(readdirSync(output).sort()).toEqual(["a.json", "c.json"])
+    expect(readdirSync(output).toSorted()).toEqual(["a.json", "c.json"])
     expect(lookup.mock.calls).toEqual([["Owner/project"], ["owner/project"]])
     const a = JSON.parse(readFileSync(join(output, "a.json"), "utf8")) as unknown
     expect(a).toMatchObject({ melpa: { name: "a", branch: "a" } })

@@ -1,9 +1,16 @@
 import { useEffect } from "react"
-import { Link } from "react-aria-components"
-import type { Checks } from "./checks"
+import { Button, Link } from "react-aria-components"
+import type { ChecksState } from "./checks"
 import { InlineCode } from "./inline-code"
 
-export function About({ checks }: { checks: Checks | null }) {
+export function About({
+  checksState,
+  onRetryChecks,
+}: {
+  checksState: ChecksState
+  onRetryChecks?: () => void
+}) {
+  const checks = checksState.status === "ready" ? checksState.data : null
   useEffect(() => {
     if (checks && window.location.hash)
       document.getElementById(window.location.hash.slice(1))?.scrollIntoView()
@@ -80,6 +87,21 @@ export function About({ checks }: { checks: Checks | null }) {
           </Link>
           .
         </p>
+        {checksState.status === "loading" && (
+          <p className="about-checks-status" role="status">
+            Loading package check rules…
+          </p>
+        )}
+        {checksState.status === "error" && (
+          <div className="about-checks-error" role="alert">
+            <p>Could not load the package check rules.</p>
+            {onRetryChecks && (
+              <Button className="clear" onPress={onRetryChecks}>
+                Try again
+              </Button>
+            )}
+          </div>
+        )}
         {checks && (
           <>
             <h3 id="required-checks">Required checks</h3>
