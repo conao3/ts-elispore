@@ -36,7 +36,7 @@
           ];
           pnpmDeps = pkgs.fetchPnpmDeps {
             inherit (final) pname version src;
-            hash = "sha256-2YUBSjObCCODRTjlISquMCTYo6nCQ9fSXGQrj/OjRUw=";
+            hash = "sha256-sWfJdlp0JAKhshjI6S33c+aglHSuvFalzrfX16AJr/0=";
             fetcherVersion = 4;
           };
           buildPhase = "pnpm run build";
@@ -57,7 +57,10 @@
           ++ pkgs.lib.optionals pkgs.stdenv.isLinux [ pkgs.chromium ];
         };
         devShells.lean = pkgs.mkShell {
-          packages = [ pkgs.lean4 ];
+          packages = [
+            pkgs.lean4
+            pkgs.gnumake
+          ];
         };
         devShells.default = pkgs.mkShell {
           packages = [

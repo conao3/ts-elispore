@@ -16,14 +16,19 @@ target/release/elispore-check --source github --github-list repos.txt --only mag
 ```
 
 GitHub lists contain one `owner/repo` per line (blank lines and `#` comments are
-ignored). `--only` accepts package names or full result keys. `--jobs` defaults
-to 32. `--cache` defaults to the output path. Matching successful results are
-reused by source, package version and rule-set version; failed downloads are
-retried. GitHub uses the codeload HEAD ETag as its version, with a HEAD request
-to validate cached results. `--force` ignores the cache. Each run writes only
-the selected packages, with sorted result keys and compact JSON. Errors are
-reported per package and excluded from the printed rule pass-rate denominator.
-Index/network/CLI errors that prevent discovery terminate the command.
+ignored). `--only` accepts package names or full result keys and merges updated
+entries into existing cached results without dropping unselected packages.
+`--jobs` defaults to 32. `--cache` defaults to the output path. Matching
+successful results are reused by source, package version and rule-set version;
+transient HTTP errors retry with exponential backoff and preserve any existing
+non-error cached entry, while `--max-error-rate` (default `0.05`, with
+`--max-source-error-rate` defaulting to 4x) aborts the run before overwriting
+output when failures spike. GitHub uses the codeload HEAD ETag as its version,
+with a HEAD request to validate cached results. `--force` ignores the cache.
+Output is written atomically via a same-directory temporary file rename, with
+sorted result keys and compact JSON. Errors are reported per package and
+excluded from the printed rule pass-rate denominator. Index/network/CLI errors
+that prevent discovery terminate the command.
 
 ## Rules
 
@@ -56,12 +61,16 @@ CONTRIBUTING.org asks packages to follow:
 | `code-section`      | manual                          | every file has a `;;; Code:` line                                               |
 | `provide`           | manual                          | every file calls `provide` (`provide-theme` in a `-theme.el` file)              |
 | `footer`            | manual                          | every file ends with `;;; <file>.el ends here`                                  |
-| `symbol-prefix`     | manual                          | top-level definitions are the package or file name, or start with it and `-`    |
+| `symbol-prefix`     | manual                          | top-level definitions match an allowed package, file, or parent prefix          |
 | `no-cl`             | manual                          | no file requires `cl`                                                           |
 
 Rules sourced from the manual also cite CONTRIBUTING.org's "should follow the
-Emacs Lisp conventions". `symbol-prefix` only knows the package and file
-names, so a package that chose another prefix (dash's `-`) fails it.
+Emacs Lisp conventions". `symbol-prefix` accepts each file's stem, the package
+name, `filePrefix` (stripping trailing `-mode` or `-themes`), `org-<rest>` when
+the package name starts with `ox-`, and hyphen-delimited parent prefixes
+(`hyphenParents`) declared in the main file's `Package-Requires`, checking both
+the raw symbol and the symbol with a leading `with-` or `define-` stripped; a
+package that chose an unrelated custom prefix (such as dash's `-`) fails it.
 `license-file`, `repo-clean` and `version` run only for GitHub sources (MELPA
 adds `Package-Version` to every main file); `packaged-docs` runs only for
 MELPA. Results list them in `skipped` for other sources, and the score leaves
@@ -142,7 +151,7 @@ cargo test
 
 If the combined Rust tool package is too expensive to build, the same flake's
 `#leanfran` supplies the generator alone; put Lean 4.35 `lean` and `lake` on
-PATH separately (`nix develop .#lean` from the repository root provides them). Commit `lean/`, `.leanfran/cache/` and `Cargo.lock` along with the
+PATH separately (`nix develop .#lean` from the repository root provides them). Commit `lean/`, `.leanfran/rust/cache/` and `Cargo.lock` along with the
 source. Bump `RULE_SET_VERSION` whenever scanner or rule semantics change.
 
 ```sh
@@ -170,10 +179,10 @@ The `lean!` block proves these about the functions Rust calls:
 `evaluate`, `applies`, `check` and `advice`: it breaks each function in small
 ways and tests the broken versions against the following theorems.
 
-- `evaluate` — `evaluate_ids` and `evaluate_skipped`
-- `applies` — `evaluate_skipped`
-- `check` — `checks_table`
-- `advice` — `advice_mem`
+- `evaluate`: `evaluate_ids` and `evaluate_skipped`
+- `applies`: `evaluate_skipped`
+- `check`: `checks_table`
+- `advice`: `advice_mem`
 
 Run it after changing one of these functions or its theorems. The build fails when a
 function has no theorem, when no broken version is killed, when a broken

@@ -1,33 +1,30 @@
-<p align="center">
-  <img src="docs/assets/banner.png" alt="elispore: find Emacs packages hosted on GitHub" width="880">
-</p>
-
+<p align="center"><img src="docs/assets/banner.png" alt="elispore: find Emacs packages hosted on GitHub" width="880"></p>
 <p align="center"><strong>Find Emacs packages hosted on GitHub</strong></p>
-
 <p align="center">
   <a href="https://github.com/conao3/ts-elispore/actions/workflows/ci.yml"><img src="https://github.com/conao3/ts-elispore/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/conao3/ts-elispore" alt="License: Apache-2.0"></a>
   <a href="flake.nix"><img src="https://img.shields.io/badge/Node.js-26-blue" alt="Node.js 26"></a>
   <a href="https://github.com/conao3/ts-elispore/stargazers"><img src="https://img.shields.io/github/stars/conao3/ts-elispore?style=flat" alt="GitHub stars"></a>
 </p>
-
-<p align="center">
-  <a href="https://elispore.conao3.com">Site</a> |
-  <a href="#search">Search</a> |
-  <a href="#installation-examples">Installation examples</a> |
-  <a href="#development">Development</a> |
-  <a href="#catalog">Catalog</a> |
-  <a href="#deployment">Deployment</a> |
-  <a href="#license">License</a>
-</p>
+<p align="center"><a href="https://elispore.conao3.com">Site</a> | <a href="#search">Search</a> | <a href="#installation-examples">Installation examples</a> | <a href="#development">Development</a> | <a href="#catalog">Catalog</a> | <a href="#deployment">Deployment</a> | <a href="#license">License</a></p>
 
 # elispore
 
-[elispore.conao3.com](https://elispore.conao3.com) searches MELPA, GNU ELPA, NonGNU ELPA, and GitHub for Emacs package names.
+Emacs Lisp shares one global symbol namespace, so authors must manually check MELPA, GNU ELPA, NonGNU ELPA, and GitHub for prefix collisions and packaging rule violations before publishing. [elispore.conao3.com](https://elispore.conao3.com) indexes all four sources and runs Lean-specified MELPA, manual, and melpazoid checks automatically.
 
-The name `elispore` combines `elisp` and `explore`.
+Query a prefix in the web UI or run the standalone checker in one command:
 
-[Add recipe / Why elispore](https://elispore.conao3.com/about/) explains catalog inclusion and why the site was built.
+```sh
+open "https://elispore.conao3.com/?q=leaf"
+nix run .#checker -- --source melpa --only leaf --output /tmp/checks.json
+```
+
+```text
+Before: manual grep across 3 archives + GitHub, plus ad-hoc byte-compile / melpazoid setup
+After:  Packages: 1; checked: 1; errors: 0 (19/19 required checks pass, instant :vc snippet)
+```
+
+The name `elispore` combines `elisp` and `explore`. [Add recipe / Why elispore](https://elispore.conao3.com/about/) explains catalog inclusion and why the site was built.
 
 ![Package list with the search box and sidebar filters](images/search.png)
 
@@ -80,7 +77,7 @@ Browser validation uses `nix develop .#browser --command node test/browser.mjs` 
 
 ### UI
 
-Interactive UI uses Adobe's `react-aria-components`: SearchField, RadioGroup, Checkbox, Select/ListBox/Popover, Disclosure, ToggleButtonGroup, Button, Link and DialogTrigger/Modal/Dialog. Components own keyboard navigation, ARIA state and focus handling. Tailwind CSS v4 is integrated through `@tailwindcss/vite`; custom CSS defines the warm palette with a coral accent and system light/dark themes. References: [React Aria](https://react-aria.adobe.com/), [Disclosure](https://react-aria.adobe.com/Disclosure), [Select](https://react-aria.adobe.com/Select).
+Interactive UI uses Adobe's `react-aria-components`: SearchField, CheckboxGroup, Checkbox, Select/ListBox/Popover, Disclosure, ToggleButtonGroup, TooltipTrigger/Tooltip, Button, Link and DialogTrigger/Modal/Dialog. Components own keyboard navigation, ARIA state and focus handling. Tailwind CSS v4 is integrated through `@tailwindcss/vite`; custom CSS defines the warm palette with a coral accent and system light/dark themes. References: [React Aria](https://react-aria.adobe.com/), [Disclosure](https://react-aria.adobe.com/Disclosure), [Select](https://react-aria.adobe.com/Select).
 
 The layout keeps search and results first:
 
@@ -99,7 +96,7 @@ Keep copy sparse; avoid promotional heroes, eyebrow labels and routine active-st
 
 - up to 400 Emacs Lisp repositories with at least 20 stars, sorted by stars
 - up to 200 repositories tagged `emacs-package`
-- up to 200 Emacs Lisp repositories pushed after 2026-01-01, sorted by update
+- up to 200 Emacs Lisp repositories pushed within the past year (floored to the first day of that UTC month), sorted by update
 - up to 100 repositories each tagged `emacs-packages`, `emacs-theme`, `emacs-mode`, `org-mode` or `melpa`
 - every conao3 repository tagged `emacs-package`, regardless of stars
 
