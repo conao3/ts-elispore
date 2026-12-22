@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test"
-import { mergeCatalog } from "../scripts/catalog-import"
+import { archiveEntryId, mergeCatalog } from "../scripts/catalog-import"
 import { resolveDirectories } from "../scripts/melpa-lisp-dirs"
 import type { ArchiveRecord } from "../scripts/package-archives"
 import { catalogSchema } from "./catalog"
@@ -83,6 +83,33 @@ test("adds MELPA-only repositories with deterministic metadata and retains searc
   ])
 })
 
+test("derives deterministic negative IDs for archive-only entries invariant to insertion order", () => {
+  const emptyDiscovery = { generatedAt: "2026-11-21T01:00:00Z", sources: [], entries: [] }
+  const basePackages: ArchiveRecord[] = [
+    { name: "mid-pkg", source: "gnu-elpa" },
+    { name: "z-last", source: "nongnu-elpa" },
+  ]
+  const before = mergeCatalog(emptyDiscovery, [], {}, basePackages).entries
+  const beforeIds = new Map(before.map((e) => [e.name, e.id]))
+
+  const withPrepended: ArchiveRecord[] = [{ name: "aaa-first", source: "melpa" }, ...basePackages]
+  const after = mergeCatalog(emptyDiscovery, [], {}, withPrepended).entries
+  const afterIds = new Map(after.map((e) => [e.name, e.id]))
+
+  expect(afterIds.get("mid-pkg")).toBe(beforeIds.get("mid-pkg"))
+  expect(afterIds.get("z-last")).toBe(beforeIds.get("z-last"))
+  expect(afterIds.get("mid-pkg")).toBe(archiveEntryId("gnu-elpa", "mid-pkg"))
+  for (const id of afterIds.values()) {
+    expect(Number.isSafeInteger(id)).toBe(true)
+    expect(id).toBeLessThan(0)
+  }
+
+  // Collision detection throws when two distinct archive entries map to the same ID
+  expect(() => mergeCatalog(emptyDiscovery, [], {}, basePackages, () => -42)).toThrow(
+    /ID collision/,
+  )
+})
+
 test.each([
   ['("./src/*.el" "snippets")', ["src"], "src"],
   ['("src/other.el" (:exclude "tests/alias.el"))', ["tests"], undefined],
@@ -122,6 +149,6 @@ test.each([
   expect(directories).toEqual(expected === undefined ? {} : { alias: expected })
   expect(
     mergeCatalog(discovery, [staged], directories, [archive(staged.melpa, staged.name)]).entries[0]
-      .melpaRecipes?.[0].lispDir,
+      ?.melpaRecipes?.[0]?.lispDir,
   ).toBe(expected)
 })

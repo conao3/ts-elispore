@@ -49,7 +49,7 @@ import {
 import type { Filter } from "./query"
 import { installationExample } from "./snippet"
 import type { SnippetFormat, SnippetMethod } from "./snippet"
-import { relativeTime, tokenizeSnippet } from "./presentation"
+import { oneYearAgoDate, relativeTime, tokenizeSnippet } from "./presentation"
 import "./style.css"
 import { About } from "./about"
 import { checksSchema, checkScore, entryChecks } from "./checks"
@@ -58,7 +58,6 @@ import { PackageChecks } from "./package-checks"
 import { Footer, Github } from "./footer"
 import { isSortOrder, readSearchState, writeSearchState } from "./search-state"
 
-const yearAgo = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10)
 function PackageRow({
   entry,
   checks,
@@ -563,16 +562,21 @@ function App() {
       </CheckboxGroup>
       <fieldset className="group">
         <legend>Activity</legend>
-        <Checkbox
-          className="check"
-          name="pushed"
-          isSelected={pushed.includes(`>=${yearAgo}`)}
-          isIndeterminate={pushed.length > 0 && !pushed.includes(`>=${yearAgo}`)}
-          onChange={(checked) => qualify("pushed", checked ? `>=${yearAgo}` : "")}
-        >
-          <span className="checkbox-mark" />
-          Updated in the last year
-        </Checkbox>
+        {(() => {
+          const yearAgo = oneYearAgoDate()
+          return (
+            <Checkbox
+              className="check"
+              name="pushed"
+              isSelected={pushed.includes(`>=${yearAgo}`)}
+              isIndeterminate={pushed.length > 0 && !pushed.includes(`>=${yearAgo}`)}
+              onChange={(checked) => qualify("pushed", checked ? `>=${oneYearAgoDate()}` : "")}
+            >
+              <span className="checkbox-mark" />
+              Updated in the last year
+            </Checkbox>
+          )
+        })()}
         <Checkbox
           className="check"
           name="archived"

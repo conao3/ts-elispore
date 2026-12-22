@@ -1,4 +1,4 @@
-import { expect, test } from "vite-plus/test"
+import { expect, test, vi } from "vite-plus/test"
 import { parseElpa, parseMelpa } from "../scripts/package-archives"
 import { mergeCatalog } from "../scripts/catalog-import"
 import { installationExample } from "./snippet"
@@ -30,6 +30,35 @@ test("reads ELPA vectors without evaluating Lisp or requiring repository URLs", 
   expect(() => parseElpa('(1) (message "trailing")', "nongnu-elpa")).toThrow()
 })
 
+test("skips single malformed archive record with warning and fails when >5 records are malformed", () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+  try {
+    const withOneMalformed =
+      '(1 (good-one . [(1 0) nil "First" tar]) (+invalid-name . [(1 0) nil "Bad" tar]) (good-two . [(2 0) nil "Second" single]))'
+    const parsed = parseElpa(withOneMalformed, "gnu-elpa")
+    expect(parsed.map((p) => p.name)).toEqual(["good-one", "good-two"])
+    expect(warn).toHaveBeenCalledTimes(1)
+
+    const sixMalformed = [1, 2, 3, 4, 5, 6]
+      .map((i) => `(+bad-${i} . [(1 0) nil "Bad ${i}" tar])`)
+      .join(" ")
+    expect(() =>
+      parseElpa(`(1 (good . [(1 0) nil "Good" tar]) ${sixMalformed})`, "nongnu-elpa"),
+    ).toThrow(/Too many malformed nongnu-elpa archive records/)
+
+    const melpaOneBad = parseMelpa(
+      {
+        "valid-pkg": { fetcher: "github", repo: "owner/valid" },
+        "+bad-recipe": { fetcher: "github", repo: "owner/bad" },
+      },
+      { "valid-pkg": { desc: "Valid", ver: [1, 0] } },
+    )
+    expect(melpaOneBad.map((p) => p.name)).toEqual(["valid-pkg"])
+  } finally {
+    warn.mockRestore()
+  }
+})
+
 test("includes unbuilt MELPA recipes and distinguishes Git from Mercurial", () => {
   const records = parseMelpa(
     {
@@ -44,13 +73,15 @@ test("includes unbuilt MELPA recipes and distinguishes Git from Mercurial", () =
     version: "2.1",
   })
   expect(records[1]).toMatchObject({ name: "hg-demo", source: "melpa" })
-  expect(records[1].gitUrl).toBeUndefined()
-  const [git, hg] = mergeCatalog(
+  expect(records[1]?.gitUrl).toBeUndefined()
+  const merged = mergeCatalog(
     { generatedAt: "now", entries: [], sources: [] },
     [],
     {},
     records,
   ).entries
+  const git = merged[0]!
+  const hg = merged[1]!
   expect(installationExample(git, "leaf", [], "vc").code).toBe(
     '(leaf git-demo\n  :vc (:url "https://git.sr.ht/~owner/demo" :branch "stable"))',
   )
@@ -91,20 +122,22 @@ test("deduplicates exact package names across archives and preserves GitHub disc
     ],
   )
   expect(entries).toHaveLength(2)
-  expect(entries[1]).toMatchObject({
+  const noVcs = entries[0]!
+  const repoEntry = entries[1]!
+  expect(repoEntry).toMatchObject({
     ...discovery,
     sources: ["github", "melpa", "gnu-elpa", "nongnu-elpa"],
   })
   expect(
-    installationExample({ ...entries[1], url: "https://github.com/owner/other" }, "leaf", [], "vc")
+    installationExample({ ...repoEntry, url: "https://github.com/owner/other" }, "leaf", [], "vc")
       .code,
   ).toBe('(leaf demo\n  :vc (:url "https://github.com/owner/repo"))')
-  expect(installationExample(entries[0], "use-package", [], "vc")).toEqual({
+  expect(installationExample(noVcs, "use-package", [], "vc")).toEqual({
     code: null,
     note: "No Git repository URL is available for :vc.",
     hasArchive: true,
   })
-  expect(installationExample(entries[0], "use-package", [], "archive").code).toBe(
+  expect(installationExample(noVcs, "use-package", [], "archive").code).toBe(
     "(use-package no-vcs\n  :ensure t)",
   )
 })

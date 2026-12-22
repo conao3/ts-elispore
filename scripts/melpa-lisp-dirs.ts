@@ -5,6 +5,7 @@ import * as z from "zod"
 import { readList } from "../src/recipe-form.ts"
 import { readStagedEntries, type StagedEntry } from "./catalog-import.ts"
 import { api, repositoryField } from "./catalog.ts"
+import { graphqlBatchResultSchema, graphqlLookup } from "./github-graphql.ts"
 
 function candidateDirectories(name: string, files?: string) {
   const directories = new Map([
@@ -14,7 +15,8 @@ function candidateDirectories(name: string, files?: string) {
   for (const form of files ? readList(files) : []) {
     if (form.kind !== "string") continue
     const parts = form.value.replace(/^(?:\.\/)+/, "").split("/")
-    const pattern = parts.pop()!
+    const pattern = parts.pop()
+    if (pattern === undefined) continue
     if (parts.some((part) => !part || part === ".." || /[*?[\]]/.test(part))) continue
     const directory = parts.join("/")
     if (directory) directories.set(directory, 1)
@@ -24,15 +26,8 @@ function candidateDirectories(name: string, files?: string) {
   return [...directories].map(([path, priority]) => ({ path, priority, depth: depth(path) }))
 }
 
-const resultSchema = z.object({
-  data: z.record(
-    z.string(),
-    z.record(z.string(), z.object({ __typename: z.string() }).nullable()).nullable(),
-  ),
-  errors: z
-    .array(z.object({ type: z.literal("NOT_FOUND"), path: z.tuple([z.string()]) }))
-    .optional(),
-})
+const directoryFieldsSchema = z.record(z.string(), z.object({ __typename: z.string() }).nullable())
+const resultSchema = graphqlBatchResultSchema(directoryFieldsSchema)
 
 export function resolveDirectories(entries: StagedEntry[], query: (query: string) => unknown) {
   const resolved = new Map<string, string>()
@@ -75,30 +70,9 @@ export function resolveDirectories(entries: StagedEntry[], query: (query: string
   return Object.fromEntries([...resolved].sort(([a], [b]) => a.localeCompare(b, "en")))
 }
 
-function lookup(query: string): unknown {
-  try {
-    return api("graphql", ["-f", `query=${query}`])
-  } catch (cause) {
-    if (
-      cause &&
-      typeof cause === "object" &&
-      "stdout" in cause &&
-      typeof cause.stdout === "string"
-    ) {
-      try {
-        const result: unknown = JSON.parse(cause.stdout)
-        if (resultSchema.safeParse(result).success) return result
-      } catch {
-        throw cause
-      }
-    }
-    throw cause
-  }
-}
-
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const entries = readStagedEntries(process.cwd())
-  const directories = resolveDirectories(entries, lookup)
+  const directories = resolveDirectories(entries, (q) => graphqlLookup(q, api))
   writeFileSync("examples/melpa-lisp-dirs.json", JSON.stringify(directories, null, 2) + "\n")
   const found = Object.values(directories)
   console.log(

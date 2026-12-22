@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -28,24 +29,40 @@ function fileSpec(files?: string) {
   return files === undefined ? undefined : JSON.stringify(readList(files).map(tree))
 }
 
+export function archiveEntryId(source: string, name: string): number {
+  const digest = createHash("sha256").update(`${source}/${name.toLowerCase()}`).digest()
+  // Use 48-bit hash mapped into -(1 .. 2^48) so IDs are deterministic negative safe integers.
+  return -(digest.readUIntBE(0, 6) + 1)
+}
+
 export function mergeCatalog(
   discovery: Catalog,
   staged: StagedEntry[],
   directories: Readonly<Record<string, string>>,
   packages: ArchiveRecord[],
+  deriveId: (source: string, name: string) => number = archiveEntryId,
 ): Catalog {
   const entries = new Map<number, Entry>()
+  const idOrigins = new Map<number, string>()
   const github = new Map<string, Entry>()
   const byPackage = new Map<string, Entry>()
   const stagedRecipes = new Map(staged.map((entry) => [entry.melpa.name, entry]))
-  function insert(entry: Entry) {
+  function insert(entry: Entry, origin: string) {
+    if (entries.has(entry.id)) {
+      const existingOrigin = idOrigins.get(entry.id) ?? String(entry.id)
+      throw new Error(
+        `Catalog entry ID collision (${entry.id}) between ${origin} and ${existingOrigin}`,
+      )
+    }
     entries.set(entry.id, entry)
+    idOrigins.set(entry.id, origin)
     const repo = githubRepositoryName(entry.url)
     if (repo) github.set(repo.toLowerCase(), entry)
     return entry
   }
-  for (const entry of discovery.entries) insert({ ...entry, sources: ["github"] })
-  let nextId = -1
+  for (const entry of discovery.entries) {
+    insert({ ...entry, sources: ["github"] }, `github/${entry.name}`)
+  }
   const sourceOrder = ["melpa", "gnu-elpa", "nongnu-elpa"]
   for (const { recipe, ...pkg } of packages.toSorted(
     (a, b) =>
@@ -71,17 +88,27 @@ export function mergeCatalog(
     if (!entry) {
       if (sameUpstream) {
         const { melpa: _, ...metadata } = stagedEntry
-        entry = insert(metadata)
+        entry = insert(metadata, `staged/${stagedEntry.name}`)
       } else {
-        entry = insert({
-          id: nextId--,
-          name: repo ?? pkg.name,
-          description: pkg.summary ?? "",
-          url: pkg.url ?? archiveUrls[pkg.source],
-          topics: [],
-          license: null,
-          language: "Emacs Lisp",
-        })
+        const idKey = `${pkg.source}/${packageName}`
+        const id = deriveId(pkg.source, packageName)
+        if (!Number.isSafeInteger(id) || id >= 0) {
+          throw new Error(
+            `Archive entry ID for ${idKey} must be a negative safe integer, got ${id}`,
+          )
+        }
+        entry = insert(
+          {
+            id,
+            name: repo ?? pkg.name,
+            description: pkg.summary ?? "",
+            url: pkg.url ?? archiveUrls[pkg.source],
+            topics: [],
+            license: null,
+            language: "Emacs Lisp",
+          },
+          idKey,
+        )
       }
     }
     byPackage.set(packageName, entry)

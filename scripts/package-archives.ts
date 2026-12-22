@@ -1,9 +1,13 @@
-import { readFileSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { gunzipSync, gzipSync } from "node:zlib"
 import * as z from "zod"
 import { archivePackageSchema, melpaRecipeSchema, packageNameSchema } from "../src/catalog.ts"
+import { assertNoExcessiveShrinkage } from "./github-graphql.ts"
+
+const MAX_SKIPPED_RECORDS = 5
+const MAX_FETCH_RETRIES = 3
 
 const recordSchema = archivePackageSchema.extend({ recipe: melpaRecipeSchema.optional() })
 export type ArchiveRecord = z.infer<typeof recordSchema>
@@ -15,15 +19,13 @@ export const archiveUrls = {
 }
 
 const version = z.array(z.number().int())
-const restRecipes = z.record(packageNameSchema, melpaRecipeSchema.omit({ name: true }))
-const restArchive = z.record(
-  packageNameSchema,
-  z.object({
-    desc: z.string().nullable().optional(),
-    ver: version,
-    props: z.object({ url: z.string().optional() }).nullish(),
-  }),
-)
+const melpaRecipeValueSchema = melpaRecipeSchema.omit({ name: true })
+const melpaReleaseValueSchema = z.object({
+  desc: z.string().nullable().optional(),
+  ver: version,
+  props: z.object({ url: z.string().optional() }).nullish(),
+})
+
 const recipeHosts: Record<string, string> = {
   github: "https://github.com/",
   gitlab: "https://gitlab.com/",
@@ -31,7 +33,7 @@ const recipeHosts: Record<string, string> = {
   sourcehut: "https://git.sr.ht/",
 }
 
-function safeUrl(value?: string, protocols = ["https:", "http:"]) {
+export function safeUrl(value?: string, protocols = ["https:", "http:"]) {
   const url = value && URL.parse(value)
   if (url && protocols.includes(url.protocol) && !url.username && !url.password) return url.href
 }
@@ -39,7 +41,7 @@ function safeUrl(value?: string, protocols = ["https:", "http:"]) {
 export function githubRepositoryName(url?: string) {
   const parsed = url && URL.parse(url)
   if (!parsed || parsed.hostname !== "github.com") return
-  return /^\/([\w.-]+\/[\w.-]+)\/?$/.exec(parsed.pathname)?.[1].replace(/\.git$/i, "")
+  return /^\/([\w.-]+\/[\w.-]+)\/?$/.exec(parsed.pathname)?.[1]?.replace(/\.git$/i, "")
 }
 
 function knownGitUrl(url?: string) {
@@ -57,8 +59,37 @@ function knownGitUrl(url?: string) {
 }
 
 export function parseMelpa(recipes: unknown, archive: unknown): ArchiveRecord[] {
-  const releases = restArchive.parse(archive)
-  return Object.entries(restRecipes.parse(recipes)).map(([name, fields]) => {
+  const rawRecipes = z.record(z.string(), z.unknown()).parse(recipes)
+  const rawArchive = z.record(z.string(), z.unknown()).parse(archive)
+  let skipped = 0
+  function recordSkip(reason: string) {
+    skipped++
+    console.warn(`Skipping malformed melpa record (#${skipped}): ${reason}`)
+    if (skipped > MAX_SKIPPED_RECORDS) {
+      throw new Error(`Too many malformed melpa archive records (>${MAX_SKIPPED_RECORDS})`)
+    }
+  }
+  const releases = new Map<string, z.infer<typeof melpaReleaseValueSchema>>()
+  for (const [rawName, rawRelease] of Object.entries(rawArchive)) {
+    const validName = packageNameSchema.safeParse(rawName)
+    const validRelease = melpaReleaseValueSchema.safeParse(rawRelease)
+    if (!validName.success || !validRelease.success) {
+      recordSkip(`archive entry ${JSON.stringify(rawName)}`)
+      continue
+    }
+    releases.set(validName.data, validRelease.data)
+  }
+
+  const out: ArchiveRecord[] = []
+  for (const [rawName, rawFields] of Object.entries(rawRecipes)) {
+    const validName = packageNameSchema.safeParse(rawName)
+    const validFields = melpaRecipeValueSchema.safeParse(rawFields)
+    if (!validName.success || !validFields.success) {
+      recordSkip(`recipe entry ${JSON.stringify(rawName)}`)
+      continue
+    }
+    const name = validName.data
+    const fields = validFields.data
     const recipe = { ...fields, name }
     const host = recipeHosts[fields.fetcher]
     const repo =
@@ -66,12 +97,12 @@ export function parseMelpa(recipes: unknown, archive: unknown): ArchiveRecord[] 
         ? "~" + fields.repo.replace(/^~/, "")
         : fields.repo
     const upstream = host && repo ? host + repo : fields.url
-    const release = releases[name]
+    const release = releases.get(name)
     const gitUrl =
       host || fields.fetcher === "git"
         ? safeUrl(upstream, ["http:", "https:", "git:", "ssh:"])
         : undefined
-    return recordSchema.parse({
+    const parsedRecord = recordSchema.safeParse({
       name,
       source: "melpa",
       summary: release?.desc ?? undefined,
@@ -83,7 +114,13 @@ export function parseMelpa(recipes: unknown, archive: unknown): ArchiveRecord[] 
       gitUrl,
       recipe,
     })
-  })
+    if (!parsedRecord.success) {
+      recordSkip(`record ${name}`)
+      continue
+    }
+    out.push(parsedRecord.data)
+  }
+  return out
 }
 
 function readData(input: string) {
@@ -133,17 +170,30 @@ const elpaRecord = z.tuple([
 ])
 
 export function parseElpa(input: string, source: "gnu-elpa" | "nongnu-elpa"): ArchiveRecord[] {
-  const [, ...packages] = z
+  const [, ...rawPackages] = z
     .tuple([z.literal(1)])
-    .rest(elpaRecord)
+    .rest(z.unknown())
     .parse(readData(input))
-  return packages.map(([name, , [numbers, , summary, , properties]]) => {
+  let skipped = 0
+  const out: ArchiveRecord[] = []
+  for (const rawEntry of rawPackages) {
+    const parsedEntry = elpaRecord.safeParse(rawEntry)
+    if (!parsedEntry.success) {
+      skipped++
+      const label = Array.isArray(rawEntry) ? JSON.stringify(rawEntry[0]) : "non-list"
+      console.warn(`Skipping malformed ${source} record (#${skipped}): ${label}`)
+      if (skipped > MAX_SKIPPED_RECORDS) {
+        throw new Error(`Too many malformed ${source} archive records (>${MAX_SKIPPED_RECORDS})`)
+      }
+      continue
+    }
+    const [name, , [numbers, , summary, , properties]] = parsedEntry.data
     const address = Array.isArray(properties)
       ? properties.find((field: unknown) => Array.isArray(field) && field[0] === ":url")
       : undefined
     const value = z.tuple([z.literal(":url"), z.literal("."), z.string()]).safeParse(address)
     const url = value.success ? value.data[2] : undefined
-    return recordSchema.parse({
+    const record = recordSchema.safeParse({
       name,
       source,
       summary,
@@ -151,7 +201,17 @@ export function parseElpa(input: string, source: "gnu-elpa" | "nongnu-elpa"): Ar
       url: safeUrl(url) ?? `${archiveUrls[source]}${encodeURIComponent(name)}.html`,
       gitUrl: knownGitUrl(url),
     })
-  })
+    if (!record.success) {
+      skipped++
+      console.warn(`Skipping malformed ${source} record (#${skipped}): ${name}`)
+      if (skipped > MAX_SKIPPED_RECORDS) {
+        throw new Error(`Too many malformed ${source} archive records (>${MAX_SKIPPED_RECORDS})`)
+      }
+      continue
+    }
+    out.push(record.data)
+  }
+  return out
 }
 
 export function readArchiveSnapshot(root: string) {
@@ -159,28 +219,81 @@ export function readArchiveSnapshot(root: string) {
     .toString("utf8")
     .trimEnd()
     .split("\n")
+    .filter(Boolean)
     .map((line) => recordSchema.parse(JSON.parse(line)))
 }
 
-async function get(url: string) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) })
-  if (!response.ok) throw new Error(`${url}: ${response.status} ${response.statusText}`)
-  return response
+function isRetryableHttpStatus(status: number) {
+  return status === 408 || status === 429 || (status >= 500 && status <= 599)
 }
 
-export async function refreshArchiveSnapshot(root: string) {
+async function delay(ms: number) {
+  if (ms <= 0) return
+  await new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function get(url: string, baseDelayMs = process.env.VITEST ? 5 : 500) {
+  for (let attempt = 0; attempt <= MAX_FETCH_RETRIES; attempt++) {
+    let response: Response
+    try {
+      response = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+    } catch (error) {
+      if (attempt < MAX_FETCH_RETRIES) {
+        await delay(baseDelayMs * 2 ** attempt)
+        continue
+      }
+      throw error
+    }
+    if (!response.ok) {
+      if (isRetryableHttpStatus(response.status) && attempt < MAX_FETCH_RETRIES) {
+        await delay(baseDelayMs * 2 ** attempt)
+        continue
+      }
+      throw new Error(`${url}: ${response.status} ${response.statusText}`)
+    }
+    return response
+  }
+  throw new Error(`${url}: retry limit exceeded`)
+}
+
+export async function refreshArchiveSnapshot(
+  root: string,
+  options: { allowShrink?: boolean; retryDelayMs?: number } = {},
+) {
+  const retryDelayMs = options.retryDelayMs
   const [recipes, releases, gnu, nongnu] = await Promise.all([
-    get("https://melpa.org/recipes.json").then((r) => r.json()),
-    get("https://melpa.org/archive.json").then((r) => r.json()),
-    get(archiveUrls["gnu-elpa"] + "archive-contents").then((r) => r.text()),
-    get(archiveUrls["nongnu-elpa"] + "archive-contents").then((r) => r.text()),
+    get("https://melpa.org/recipes.json", retryDelayMs).then((r) => r.json()),
+    get("https://melpa.org/archive.json", retryDelayMs).then((r) => r.json()),
+    get(archiveUrls["gnu-elpa"] + "archive-contents", retryDelayMs).then((r) => r.text()),
+    get(archiveUrls["nongnu-elpa"] + "archive-contents", retryDelayMs).then((r) => r.text()),
   ])
   const melpaPackages = parseMelpa(recipes, releases)
   const gnuPackages = parseElpa(gnu, "gnu-elpa")
   const nongnuPackages = parseElpa(nongnu, "nongnu-elpa")
+  const snapshotPath = join(root, archiveSnapshot)
+  if (existsSync(snapshotPath)) {
+    const previous = readArchiveSnapshot(root)
+    const previousCounts: Record<string, number> = {
+      melpa: 0,
+      "gnu-elpa": 0,
+      "nongnu-elpa": 0,
+    }
+    for (const record of previous) {
+      previousCounts[record.source] = (previousCounts[record.source] ?? 0) + 1
+    }
+    assertNoExcessiveShrinkage(
+      previousCounts,
+      {
+        melpa: melpaPackages.length,
+        "gnu-elpa": gnuPackages.length,
+        "nongnu-elpa": nongnuPackages.length,
+      },
+      { allowShrink: options.allowShrink },
+    )
+  }
   const packages = [...melpaPackages, ...gnuPackages, ...nongnuPackages]
   writeFileSync(
-    join(root, archiveSnapshot),
+    snapshotPath,
     gzipSync(packages.map((pkg) => JSON.stringify(pkg)).join("\n") + "\n"),
   )
   console.log(
