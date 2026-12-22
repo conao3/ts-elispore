@@ -35,7 +35,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - name: Refresh package checks
         if: env.CHECKS == 'update' || env.CHECKS == 'all'
-        run: nix develop --command pnpm run checks ${{ env.CHECKS == 'all' && '--force' || '' }}
+        run: nix develop --command pnpm run checks --max-error-rate 0.05 ${{ env.CHECKS == 'all' && '--force' || '' }}
       - run: nix develop --command pnpm exec vp run check
       - run: nix develop --command pnpm run build
       - name: Commit refreshed metadata

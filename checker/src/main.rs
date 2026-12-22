@@ -6,7 +6,22 @@ use elispore_check::{
 };
 use futures::{stream, StreamExt};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, path::PathBuf, time::Duration};
+use std::{
+    collections::BTreeMap,
+    fs::OpenOptions,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
+    time::Duration,
+};
+
+const MAX_RETRIES: u32 = 3;
+#[cfg(not(test))]
+const RETRY_BASE_DELAY: Duration = Duration::from_millis(500);
+#[cfg(test)]
+const RETRY_BASE_DELAY: Duration = Duration::from_millis(10);
+
+static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Parser)]
 #[command(
@@ -32,6 +47,10 @@ struct Args {
     output: PathBuf,
     #[arg(long)]
     force: bool,
+    #[arg(long, default_value_t = 0.05)]
+    max_error_rate: f64,
+    #[arg(long)]
+    max_source_error_rate: Option<f64>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -50,7 +69,7 @@ struct Rule {
     sources: Vec<Source>,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Check {
     version: String,
     failed: Vec<String>,
@@ -69,22 +88,121 @@ struct Report {
     results: BTreeMap<String, Check>,
 }
 
-async fn body(response: reqwest::Response) -> Result<Vec<u8>> {
-    let mut response = response.error_for_status()?;
-    if response
-        .content_length()
-        .is_some_and(|n| n > MAX_BYTES as u64)
-    {
-        bail!("response exceeds size limit");
-    }
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await? {
-        if bytes.len() + chunk.len() > MAX_BYTES {
+struct BatchOptions {
+    only_filtered: bool,
+    force: bool,
+    jobs: u16,
+    max_error_rate: f64,
+    max_source_error_rate: f64,
+}
+
+struct BatchSummary {
+    results: BTreeMap<String, Check>,
+    reused: usize,
+    preserved: usize,
+    checked: usize,
+}
+
+fn is_retryable_status(status: reqwest::StatusCode) -> bool {
+    status.as_u16() == 408 || status.as_u16() == 429 || status.is_server_error()
+}
+
+async fn request_with_retry<F>(
+    mut build: F,
+    need_body: bool,
+) -> Result<(reqwest::header::HeaderMap, Vec<u8>)>
+where
+    F: FnMut() -> reqwest::RequestBuilder,
+{
+    for attempt in 0..=MAX_RETRIES {
+        let sent = build().send().await;
+        let response = match sent {
+            Ok(response) => response,
+            Err(error) => {
+                if attempt < MAX_RETRIES {
+                    tokio::time::sleep(RETRY_BASE_DELAY * (1 << attempt)).await;
+                    continue;
+                }
+                return Err(error.into());
+            }
+        };
+        if is_retryable_status(response.status()) {
+            if attempt < MAX_RETRIES {
+                tokio::time::sleep(RETRY_BASE_DELAY * (1 << attempt)).await;
+                continue;
+            }
+            return Err(response.error_for_status().unwrap_err().into());
+        }
+        let mut response = response.error_for_status()?;
+        let headers = response.headers().clone();
+        if !need_body {
+            return Ok((headers, Vec::new()));
+        }
+        if response
+            .content_length()
+            .is_some_and(|n| n > MAX_BYTES as u64)
+        {
             bail!("response exceeds size limit");
         }
-        bytes.extend_from_slice(&chunk);
+        let mut bytes = Vec::new();
+        let mut stream_err = None;
+        loop {
+            match response.chunk().await {
+                Ok(Some(chunk)) => {
+                    if bytes.len() + chunk.len() > MAX_BYTES {
+                        bail!("response exceeds size limit");
+                    }
+                    bytes.extend_from_slice(&chunk);
+                }
+                Ok(None) => break,
+                Err(error) => {
+                    stream_err = Some(error);
+                    break;
+                }
+            }
+        }
+        if let Some(error) = stream_err {
+            if attempt < MAX_RETRIES {
+                tokio::time::sleep(RETRY_BASE_DELAY * (1 << attempt)).await;
+                continue;
+            }
+            return Err(error.into());
+        }
+        return Ok((headers, bytes));
     }
-    Ok(bytes)
+    unreachable!()
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    let name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("checks.json");
+    let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp_path = parent.join(format!(".{name}.tmp.{}.{seq}", std::process::id()));
+    let write_result: Result<()> = (|| {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp_path)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        Ok(())
+    })();
+    if let Err(error) = write_result {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(error);
+    }
+    if let Err(error) = std::fs::rename(&tmp_path, path) {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(error.into());
+    }
+    Ok(())
 }
 
 async fn check(
@@ -95,9 +213,8 @@ async fn check(
 ) -> Result<(Check, bool)> {
     let mut version = package.version.clone();
     if package.kind == "github" {
-        let response = client.head(&package.url).send().await?.error_for_status()?;
-        version = response
-            .headers()
+        let (headers, _) = request_with_retry(|| client.head(&package.url), false).await?;
+        version = headers
             .get(reqwest::header::ETAG)
             .context("GitHub response has no ETag")?
             .to_str()?
@@ -106,16 +223,14 @@ async fn check(
     if let Some(cached) = cached.filter(|c| !force && c.error.is_none() && c.version == version) {
         return Ok((cached.clone(), true));
     }
-    let response = client.get(&package.url).send().await?.error_for_status()?;
+    let (headers, bytes) = request_with_retry(|| client.get(&package.url), true).await?;
     if package.kind == "github" {
-        version = response
-            .headers()
+        version = headers
             .get(reqwest::header::ETAG)
             .context("GitHub response has no ETag")?
             .to_str()?
             .to_owned();
     }
-    let bytes = body(response).await?;
     let facts = archive::unpack(package, &bytes)?;
     let advice = policy::advice(facts.clone());
     let results = policy::evaluate(facts);
@@ -141,16 +256,111 @@ async fn check(
     ))
 }
 
+async fn evaluate_batch(
+    client: &reqwest::Client,
+    packages: &[Package],
+    cached: Option<&Report>,
+    options: &BatchOptions,
+) -> Result<BatchSummary> {
+    if !(0.0..=1.0).contains(&options.max_error_rate) || options.max_error_rate.is_nan() {
+        bail!("--max-error-rate must be between 0.0 and 1.0");
+    }
+    if !(0.0..=1.0).contains(&options.max_source_error_rate)
+        || options.max_source_error_rate.is_nan()
+    {
+        bail!("--max-source-error-rate must be between 0.0 and 1.0");
+    }
+    let mut pending = stream::iter(packages.iter().map(|p| {
+        let old = cached.and_then(|c| c.results.get(&p.key));
+        async move {
+            let result = check(client, p, old, options.force).await;
+            (p, old, result)
+        }
+    }))
+    .buffer_unordered(usize::from(options.jobs));
+    let mut results = if options.only_filtered {
+        cached.map(|c| c.results.clone()).unwrap_or_default()
+    } else {
+        BTreeMap::new()
+    };
+    let mut reused = 0usize;
+    let mut preserved = 0usize;
+    let mut failed_attempts = 0usize;
+    let mut source_counts: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    while let Some((package, old, result)) = pending.next().await {
+        let source_name = package.key.split('/').next().unwrap_or_default().to_owned();
+        let counts = source_counts.entry(source_name).or_insert((0, 0));
+        counts.0 += 1;
+        let value = match result {
+            Ok((value, hit)) => {
+                reused += usize::from(hit);
+                value
+            }
+            Err(error) => {
+                failed_attempts += 1;
+                counts.1 += 1;
+                if let Some(previous) = old.filter(|c| c.error.is_none()) {
+                    eprintln!(
+                        "warning: {}: check failed ({error:#}); keeping cached result",
+                        package.key
+                    );
+                    reused += 1;
+                    preserved += 1;
+                    previous.clone()
+                } else {
+                    Check {
+                        version: package.version.clone(),
+                        failed: Vec::new(),
+                        skipped: Vec::new(),
+                        error: Some(format!("{error:#}")),
+                    }
+                }
+            }
+        };
+        results.insert(package.key.clone(), value);
+    }
+    if !packages.is_empty() {
+        let overall_rate = failed_attempts as f64 / packages.len() as f64;
+        if overall_rate > options.max_error_rate {
+            bail!(
+                "check error rate {:.2}% ({failed_attempts}/{}) exceeds --max-error-rate {:.2}%",
+                overall_rate * 100.0,
+                packages.len(),
+                options.max_error_rate * 100.0
+            );
+        }
+        for (source, (total, failed)) in &source_counts {
+            let rate = *failed as f64 / *total as f64;
+            if rate > options.max_source_error_rate {
+                bail!(
+                    "check error rate for {source} {:.2}% ({failed}/{total}) exceeds source limit {:.2}%",
+                    rate * 100.0,
+                    options.max_source_error_rate * 100.0
+                );
+            }
+        }
+    }
+    Ok(BatchSummary {
+        results,
+        reused,
+        preserved,
+        checked: packages.len(),
+    })
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse();
+    let max_source_error_rate = args
+        .max_source_error_rate
+        .unwrap_or_else(|| (args.max_error_rate * 4.0).min(1.0));
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(90))
         .connect_timeout(Duration::from_secs(20))
         .user_agent("elispore-check/0.1")
         .build()?;
     let cache_path = args.cache.as_ref().unwrap_or(&args.output);
-    let cache: Option<Report> = if !args.force && cache_path.exists() {
+    let cache: Option<Report> = if cache_path.exists() {
         Some(serde_json::from_slice(&std::fs::read(cache_path)?).context("invalid cache JSON")?)
     } else {
         None
@@ -178,47 +388,31 @@ async fn main() -> Result<()> {
             }
             _ => bail!("unknown source: {source}"),
         };
-        let bytes = body(
-            client
-                .get(format!("{base}/archive-contents"))
-                .send()
-                .await?,
-        )
-        .await
-        .with_context(|| format!("fetch {source} index"))?;
+        let url = format!("{base}/archive-contents");
+        let (_, bytes) = request_with_retry(|| client.get(&url), true)
+            .await
+            .with_context(|| format!("fetch {source} index"))?;
         packages.extend(archive::index(source, base, std::str::from_utf8(&bytes)?)?);
     }
-    packages.retain(|p| {
-        args.only.is_empty() || args.only.contains(&p.name) || args.only.contains(&p.key)
-    });
+    let only_filtered = !args.only.is_empty();
+    packages
+        .retain(|p| !only_filtered || args.only.contains(&p.name) || args.only.contains(&p.key));
     packages.sort_by(|a, b| a.key.cmp(&b.key));
     packages.dedup_by(|a, b| a.key == b.key);
-    let mut pending = stream::iter(packages.iter().map(|p| {
-        let client = &client;
-        let old = cached.and_then(|c| c.results.get(&p.key));
-        async move {
-            let result = check(client, p, old, args.force).await;
-            (p, result)
-        }
-    }))
-    .buffer_unordered(usize::from(args.jobs));
-    let mut results = BTreeMap::new();
-    let mut reused = 0;
-    while let Some((package, result)) = pending.next().await {
-        let value = match result {
-            Ok((value, hit)) => {
-                reused += usize::from(hit);
-                value
-            }
-            Err(error) => Check {
-                version: package.version.clone(),
-                failed: Vec::new(),
-                skipped: Vec::new(),
-                error: Some(format!("{error:#}")),
-            },
-        };
-        results.insert(package.key.clone(), value);
-    }
+    let summary = evaluate_batch(
+        &client,
+        &packages,
+        cached,
+        &BatchOptions {
+            only_filtered,
+            force: args.force,
+            jobs: args.jobs,
+            max_error_rate: args.max_error_rate,
+            max_source_error_rate,
+        },
+    )
+    .await?;
+    let results = summary.results;
     let mut rules: Vec<_> = policy::rules()
         .into_iter()
         .map(|r| Rule {
@@ -258,10 +452,13 @@ async fn main() -> Result<()> {
         }
     }));
     let errors = results.values().filter(|r| r.error.is_some()).count();
+    let downloaded = summary.checked.saturating_sub(summary.reused);
     println!(
-        "Packages: {}; errors: {errors}; cached: {reused}; downloaded: {}",
+        "Packages: {}; checked: {}; errors: {errors}; cached: {}; preserved: {}; downloaded: {downloaded}",
         results.len(),
-        results.len() - reused
+        summary.checked,
+        summary.reused,
+        summary.preserved,
     );
     for rule in &rules {
         let checked = results
@@ -290,10 +487,7 @@ async fn main() -> Result<()> {
         rules,
         results,
     };
-    if let Some(parent) = args.output.parent().filter(|p| !p.as_os_str().is_empty()) {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(&args.output, serde_json::to_vec(&report)?)?;
+    write_atomic(&args.output, &serde_json::to_vec(&report)?)?;
     println!(
         "Output: {} ({} bytes)",
         args.output.display(),
@@ -305,7 +499,7 @@ async fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{Read, Write};
+    use std::io::Read;
 
     fn package() -> Package {
         Package {
@@ -318,14 +512,23 @@ mod tests {
     }
 
     fn server(status: &str, text: &str) -> (String, std::thread::JoinHandle<()>) {
+        sequence_server(vec![(status.to_owned(), text.to_owned())])
+    }
+
+    fn sequence_server(responses: Vec<(String, String)>) -> (String, std::thread::JoinHandle<()>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
-        let response = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nETag: sample-head\r\nConnection: close\r\n\r\n{text}", text.len());
         let handle = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut request = [0u8; 4096];
-            stream.read(&mut request).unwrap();
-            stream.write_all(response.as_bytes()).unwrap();
+            for (status, text) in responses {
+                let response = format!(
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nETag: sample-head\r\nConnection: close\r\n\r\n{text}",
+                    text.len()
+                );
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = [0u8; 4096];
+                let _ = stream.read(&mut request);
+                stream.write_all(response.as_bytes()).unwrap();
+            }
         });
         (url, handle)
     }
@@ -375,6 +578,213 @@ mod tests {
                 assert!(result.failed.is_empty());
             }
         }
+    }
+
+    #[tokio::test]
+    async fn retries_transient_503_and_succeeds() {
+        let sample = include_str!("../tests/fixtures/sample.el").to_owned();
+        let (url, handle) = sequence_server(vec![
+            ("503 Service Unavailable".into(), "busy".into()),
+            ("503 Service Unavailable".into(), "busy".into()),
+            ("200 OK".into(), sample),
+        ]);
+        let (result, hit) = check(
+            &reqwest::Client::new(),
+            &Package { url, ..package() },
+            None,
+            false,
+        )
+        .await
+        .unwrap();
+        handle.join().unwrap();
+        assert!(!hit);
+        assert!(result.error.is_none());
+        assert!(result.failed.is_empty());
+    }
+
+    #[tokio::test]
+    async fn preserves_healthy_cache_on_500_and_enforces_error_rate_guard() {
+        let (url_fail, handle_fail) = sequence_server(vec![
+            ("500 Internal Server Error".into(), "err".into()),
+            ("500 Internal Server Error".into(), "err".into()),
+            ("500 Internal Server Error".into(), "err".into()),
+            ("500 Internal Server Error".into(), "err".into()),
+        ]);
+        let healthy = Check {
+            version: "1.0".into(),
+            failed: vec!["author".into()],
+            skipped: vec![],
+            error: None,
+        };
+        let mut cached_results = BTreeMap::new();
+        let mut packages = Vec::new();
+        // 24 cache-hitting healthy packages + 1 updated package that hits HTTP 500 (1/25 = 4% <= 5%)
+        for i in 0..24 {
+            let key = format!("melpa/pkg-{i:02}");
+            cached_results.insert(key.clone(), healthy.clone());
+            packages.push(Package {
+                key,
+                name: format!("pkg-{i:02}"),
+                version: "1.0".into(),
+                url: "http://127.0.0.1:1/unused".into(),
+                kind: "single".into(),
+            });
+        }
+        cached_results.insert("melpa/failing".into(), healthy.clone());
+        packages.push(Package {
+            key: "melpa/failing".into(),
+            name: "failing".into(),
+            version: "2.0".into(),
+            url: url_fail,
+            kind: "single".into(),
+        });
+        let cached_report = Report {
+            version: RULE_SET_VERSION,
+            generated_at: "earlier".into(),
+            rules: vec![],
+            results: cached_results,
+        };
+        let summary = evaluate_batch(
+            &reqwest::Client::new(),
+            &packages,
+            Some(&cached_report),
+            &BatchOptions {
+                only_filtered: false,
+                force: false,
+                jobs: 4,
+                max_error_rate: 0.05,
+                max_source_error_rate: 0.20,
+            },
+        )
+        .await
+        .unwrap();
+        handle_fail.join().unwrap();
+        assert_eq!(summary.preserved, 1);
+        assert_eq!(summary.results.get("melpa/failing"), Some(&healthy));
+
+        // Exceeding --max-error-rate (e.g. 2/5 = 40% 404 errors > 5%) fails with non-zero error
+        let (u1, h1) = server("404 Not Found", "gone");
+        let (u2, h2) = server("404 Not Found", "gone");
+        let mut small_batch = packages[..3].to_vec();
+        small_batch.push(Package {
+            key: "melpa/missing-1".into(),
+            name: "missing-1".into(),
+            version: "1.0".into(),
+            url: u1,
+            kind: "single".into(),
+        });
+        small_batch.push(Package {
+            key: "melpa/missing-2".into(),
+            name: "missing-2".into(),
+            version: "1.0".into(),
+            url: u2,
+            kind: "single".into(),
+        });
+        let Err(err) = evaluate_batch(
+            &reqwest::Client::new(),
+            &small_batch,
+            Some(&cached_report),
+            &BatchOptions {
+                only_filtered: false,
+                force: false,
+                jobs: 4,
+                max_error_rate: 0.05,
+                max_source_error_rate: 0.20,
+            },
+        )
+        .await
+        else {
+            panic!("must fail when error rate exceeds threshold");
+        };
+        h1.join().unwrap();
+        h2.join().unwrap();
+        assert!(
+            err.to_string().contains("exceeds --max-error-rate"),
+            "unexpected error: {err}"
+        );
+    }
+
+    #[tokio::test]
+    async fn only_filter_merges_into_existing_cache() {
+        let sample = include_str!("../tests/fixtures/sample.el");
+        let (url, handle) = server("200 OK", sample);
+        let alpha_cached = Check {
+            version: "1.0".into(),
+            failed: vec!["footer".into()],
+            skipped: vec![],
+            error: None,
+        };
+        let beta_cached = Check {
+            version: "1.0".into(),
+            failed: vec!["no-cl".into()],
+            skipped: vec![],
+            error: None,
+        };
+        let cached_report = Report {
+            version: RULE_SET_VERSION,
+            generated_at: "earlier".into(),
+            rules: vec![],
+            results: BTreeMap::from([
+                ("melpa/alpha".into(), alpha_cached.clone()),
+                ("melpa/beta".into(), beta_cached),
+            ]),
+        };
+        let only_packages = vec![Package {
+            key: "melpa/sample".into(),
+            name: "sample".into(),
+            version: "2.0".into(),
+            url: url.clone(),
+            kind: "single".into(),
+        }];
+        let mut report_with_sample = cached_report;
+        report_with_sample.results.insert(
+            "melpa/sample".into(),
+            Check {
+                version: "1.0".into(),
+                failed: vec!["no-cl".into()],
+                skipped: vec![],
+                error: None,
+            },
+        );
+        report_with_sample.results.remove("melpa/beta");
+
+        let summary = evaluate_batch(
+            &reqwest::Client::new(),
+            &only_packages,
+            Some(&report_with_sample),
+            &BatchOptions {
+                only_filtered: true,
+                force: false,
+                jobs: 1,
+                max_error_rate: 0.05,
+                max_source_error_rate: 0.20,
+            },
+        )
+        .await
+        .unwrap();
+        handle.join().unwrap();
+        assert_eq!(summary.results.len(), 2);
+        assert_eq!(summary.results.get("melpa/alpha"), Some(&alpha_cached));
+        let updated = summary.results.get("melpa/sample").unwrap();
+        assert_eq!(updated.version, "2.0");
+        assert!(updated.failed.is_empty());
+    }
+
+    #[test]
+    fn write_atomic_replaces_output_without_leaving_temp_files() {
+        let dir = std::env::temp_dir().join(format!("elispore-atomic-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("checks.json");
+        std::fs::write(&target, b"{\"old\":true}").unwrap();
+        write_atomic(&target, b"{\"new\":true}").unwrap();
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "{\"new\":true}");
+        let entries: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(entries, vec!["checks.json"]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[tokio::test]

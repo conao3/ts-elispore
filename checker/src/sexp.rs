@@ -123,32 +123,7 @@ impl Parser<'_> {
                 Ok(Sexp::Text)
             }
             Some('?') => {
-                if self.chars.next() == Some('\\') {
-                    loop {
-                        match self.chars.next() {
-                            Some('C' | 'M' | 'S' | 'H' | 'A' | 's')
-                                if self.chars.peek() == Some(&'-') =>
-                            {
-                                self.chars.next();
-                                if self.chars.peek() == Some(&'\\') {
-                                    self.chars.next();
-                                } else {
-                                    self.chars.next();
-                                    break;
-                                }
-                            }
-                            Some('^') => {
-                                if self.chars.peek() == Some(&'\\') {
-                                    self.chars.next();
-                                } else {
-                                    self.chars.next();
-                                    break;
-                                }
-                            }
-                            _ => break,
-                        }
-                    }
-                }
+                crate::syntax::consume_char_literal(&mut self.chars);
                 Ok(Sexp::Text)
             }
             Some('#') if self.chars.peek() == Some(&'\'') => {

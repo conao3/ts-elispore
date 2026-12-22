@@ -130,49 +130,69 @@ pub fn unpack(package: &Package, bytes: &[u8]) -> Result<PackageFacts> {
         } else {
             Box::new(Cursor::new(bytes))
         };
-        let mut archive = tar::Archive::new(input);
+        let mut archive = tar::Archive::new(input.take(MAX_BYTES as u64 + 1));
         let mut total = 0u64;
-        for entry in archive.entries()? {
-            let mut entry = entry?;
-            if !entry.header().entry_type().is_file() {
-                continue;
+        let iter_result: Result<()> = (|| {
+            for entry in archive.entries()? {
+                let mut entry = entry?;
+                let entry_size = entry.size();
+                total = total
+                    .checked_add(entry_size)
+                    .context("archive size overflow")?;
+                if total > MAX_BYTES as u64 {
+                    bail!("expanded archive exceeds size limit");
+                }
+                if !entry.header().entry_type().is_file() {
+                    continue;
+                }
+                let remaining = (MAX_BYTES as u64).saturating_sub(total - entry_size);
+                let path = entry.path()?.to_string_lossy().into_owned();
+                let parts: Vec<&str> = path.split('/').collect();
+                let basename = parts.last().copied().unwrap_or_default();
+                let top = parts
+                    .get(1)
+                    .copied()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                if package.kind == "github" {
+                    has_license_file |= parts.len() >= 2
+                        && ["copying", "license", "unlicense"]
+                            .iter()
+                            .any(|n| top.starts_with(n));
+                    repo_clean &= !(basename.ends_with(".elc")
+                        || basename.ends_with('~')
+                        || basename == ".DS_Store");
+                } else {
+                    let stem = basename.rsplit_once('.').map_or(basename, |(stem, _)| stem);
+                    packaged_docs |= ["CHANGELOG", "LICENSE", "README"].contains(&stem);
+                }
+                let wanted = package.kind != "github" || github_default(&path);
+                if wanted && basename == format!("{}-pkg.el", package.name) {
+                    let mut data = Vec::new();
+                    (&mut entry).take(remaining + 1).read_to_end(&mut data)?;
+                    if data.len() as u64 > remaining {
+                        bail!("expanded archive exceeds size limit");
+                    }
+                    pkg_file = Some(String::from_utf8_lossy(&data).into_owned());
+                } else if wanted && scanner::included(&path, &package.name) {
+                    let mut data = Vec::new();
+                    (&mut entry).take(remaining + 1).read_to_end(&mut data)?;
+                    if data.len() as u64 > remaining {
+                        bail!("expanded archive exceeds size limit");
+                    }
+                    contents.push((path, String::from_utf8_lossy(&data).into_owned()));
+                }
             }
-            total = total
-                .checked_add(entry.size())
-                .context("archive size overflow")?;
-            if total > MAX_BYTES as u64 {
-                bail!("expanded archive exceeds size limit");
-            }
-            let path = entry.path()?.to_string_lossy().into_owned();
-            let parts: Vec<&str> = path.split('/').collect();
-            let basename = parts.last().copied().unwrap_or_default();
-            let top = parts
-                .get(1)
-                .copied()
-                .unwrap_or_default()
-                .to_ascii_lowercase();
-            if package.kind == "github" {
-                has_license_file |= parts.len() >= 2
-                    && ["copying", "license", "unlicense"]
-                        .iter()
-                        .any(|n| top.starts_with(n));
-                repo_clean &= !(basename.ends_with(".elc")
-                    || basename.ends_with('~')
-                    || basename == ".DS_Store");
-            } else {
-                let stem = basename.rsplit_once('.').map_or(basename, |(stem, _)| stem);
-                packaged_docs |= ["CHANGELOG", "LICENSE", "README"].contains(&stem);
-            }
-            let wanted = package.kind != "github" || github_default(&path);
-            if wanted && basename == format!("{}-pkg.el", package.name) {
-                let mut data = Vec::new();
-                entry.read_to_end(&mut data)?;
-                pkg_file = Some(String::from_utf8_lossy(&data).into_owned());
-            } else if wanted && scanner::included(&path, &package.name) {
-                let mut data = Vec::new();
-                entry.read_to_end(&mut data)?;
-                contents.push((path, String::from_utf8_lossy(&data).into_owned()));
-            }
+            Ok(())
+        })();
+        let mut limited = archive.into_inner();
+        if limited.limit() == 0 {
+            bail!("expanded archive exceeds size limit");
+        }
+        iter_result?;
+        std::io::copy(&mut limited, &mut std::io::sink())?;
+        if limited.limit() == 0 {
+            bail!("expanded archive exceeds size limit");
         }
     }
     contents.sort_by(|a, b| a.0.cmp(&b.0));

@@ -471,3 +471,306 @@ fn tar_and_github_main_selection_license_and_exclusions() {
     assert!(facts.packaged_docs);
     assert!(!facts.has_license_file);
 }
+
+#[test]
+fn character_literals_preserve_syntax_state_and_detect_sharp_quote() {
+    let snippet = "(list ?\\C-\" ?\\^\" ?\\C-; [?a?\"] \"(ignore-errors x)\")\n(mapcar 'car xs)\n(provide 'sample)";
+    let text = GOOD.replace("(provide 'sample)", snippet);
+    assert_eq!(single("sample.el", &text), ["sharp-quote"]);
+    let facts = scanner::scan("sample.el", &text, "sample").unwrap();
+    assert!(facts.missing_sharp_quote);
+    assert!(
+        !facts
+            .advice
+            .iter()
+            .any(|id| id.starts_with("mz-avoid-ignore-errors")),
+        "string inside code was misclassified as code: {:?}",
+        facts.advice
+    );
+}
+
+#[test]
+fn gzip_decompression_enforces_hard_stream_size_limit() {
+    use std::io::Write;
+
+    let package = archive::github("owner/emacs-sample.el").unwrap();
+    let mut raw_tar = tarball(&[("repo-HEAD/sample.el", GOOD)], false);
+    // Append zero padding so expanded stream exceeds MAX_BYTES while compressed bytes stay tiny.
+    raw_tar.resize(archive::MAX_BYTES + 4096, 0);
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    encoder.write_all(&raw_tar).unwrap();
+    let compressed = encoder.finish().unwrap();
+    assert!(compressed.len() < archive::MAX_BYTES / 16);
+
+    let Err(err) = archive::unpack(&package, &compressed) else {
+        panic!("zero-padded gzip stream over MAX_BYTES must fail");
+    };
+    assert!(
+        err.to_string()
+            .contains("expanded archive exceeds size limit"),
+        "unexpected error: {err:#}"
+    );
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum GeneratedToken {
+    CharLiteral(&'static str),
+    StringLiteral(&'static str),
+    CommentLine(&'static str),
+    Symbol(&'static str),
+    AdjacentVector(&'static str),
+    QuotedSymbol(&'static str),
+}
+
+struct SplitMix64(u64);
+
+impl SplitMix64 {
+    fn next_u64(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+
+    fn choose<'a, T>(&mut self, items: &'a [T]) -> &'a T {
+        let idx = (self.next_u64() as usize) % items.len();
+        &items[idx]
+    }
+}
+
+fn check_syntax_and_sexp_invariants(tokens: &[GeneratedToken]) -> Result<(), String> {
+    use elispore_check::syntax::{self, State};
+
+    let mut source = String::from("(list");
+    // (start, end, expected_state)
+    let mut expected_spans: Vec<(usize, usize, State)> = Vec::new();
+    let mut expected_list_items = 1usize; // `list` atom itself
+
+    for token in tokens {
+        match token {
+            GeneratedToken::CommentLine(body) => {
+                source.push_str("\n;");
+                let body_start = source.len();
+                source.push_str(body);
+                source.push('\n');
+                let body_end = source.len();
+                expected_spans.push((body_start, body_end, State::Comment));
+            }
+            GeneratedToken::StringLiteral(inner) => {
+                source.push_str(" \"");
+                let inner_start = source.len();
+                source.push_str(inner);
+                source.push('"');
+                let close_end = source.len();
+                expected_spans.push((inner_start, close_end, State::String));
+                expected_list_items += 1;
+            }
+            GeneratedToken::CharLiteral(lit) => {
+                source.push(' ');
+                let start = source.len();
+                source.push_str(lit);
+                let end = source.len();
+                expected_spans.push((start, end, State::Code));
+                expected_list_items += 1;
+            }
+            GeneratedToken::Symbol(sym) => {
+                source.push(' ');
+                let start = source.len();
+                source.push_str(sym);
+                let end = source.len();
+                expected_spans.push((start, end, State::Code));
+                expected_list_items += 1;
+            }
+            GeneratedToken::AdjacentVector(vec_lit) => {
+                source.push(' ');
+                let start = source.len();
+                source.push_str(vec_lit);
+                let end = source.len();
+                expected_spans.push((start, end, State::Code));
+                expected_list_items += 1;
+            }
+            GeneratedToken::QuotedSymbol(qsym) => {
+                source.push(' ');
+                let start = source.len();
+                source.push_str(qsym);
+                let end = source.len();
+                expected_spans.push((start, end, State::Code));
+                expected_list_items += 1;
+            }
+        }
+    }
+    source.push_str(")\n");
+    let sentinel = "(defun sample-sentinel (xs) (mapcar 'car xs))";
+    let sentinel_start = source.len();
+    source.push_str(sentinel);
+    let sentinel_end = source.len();
+    source.push('\n');
+    expected_spans.push((sentinel_start, sentinel_end, State::Code));
+
+    let states = syntax::states(&source);
+    if states.len() != source.len() {
+        return Err(format!(
+            "states length {} != source length {}",
+            states.len(),
+            source.len()
+        ));
+    }
+    for (start, end, expected) in expected_spans {
+        for (offset, actual) in states[start..end].iter().copied().enumerate() {
+            if actual != expected {
+                return Err(format!(
+                    "byte {} ({:?}) expected {expected:?}, got {actual:?} in:\n{source}",
+                    start + offset,
+                    &source[start..end]
+                ));
+            }
+        }
+    }
+    let forms = sexp::parse(&source).map_err(|e| format!("sexp::parse failed: {e:#}\n{source}"))?;
+    if forms.len() != 2 {
+        return Err(format!("expected 2 top-level forms, got {}", forms.len()));
+    }
+    let first_items = forms[0]
+        .list()
+        .ok_or_else(|| "first form is not a list".to_owned())?;
+    if first_items.len() != expected_list_items {
+        return Err(format!(
+            "expected {expected_list_items} list items, got {}",
+            first_items.len()
+        ));
+    }
+    let second_items = forms[1]
+        .list()
+        .ok_or_else(|| "sentinel form is not a list".to_owned())?;
+    if second_items.get(1).and_then(sexp::Sexp::atom) != Some("sample-sentinel") {
+        return Err("sentinel form head mismatch".to_owned());
+    }
+    Ok(())
+}
+
+fn shrink_tokens<F>(tokens: &[GeneratedToken], mut fails: F) -> Vec<GeneratedToken>
+where
+    F: FnMut(&[GeneratedToken]) -> bool,
+{
+    let mut current = tokens.to_vec();
+    let mut chunk = current.len() / 2;
+    while chunk > 0 {
+        let mut i = 0;
+        let mut reduced = false;
+        while i + chunk <= current.len() {
+            let mut candidate = current[..i].to_vec();
+            candidate.extend_from_slice(&current[i + chunk..]);
+            if fails(&candidate) {
+                current = candidate;
+                reduced = true;
+            } else {
+                i += chunk;
+            }
+        }
+        if !reduced {
+            chunk /= 2;
+        } else {
+            chunk = (current.len() / 2).max(if chunk > 1 { 1 } else { 0 });
+        }
+    }
+    // Single-element pass for exact 1-minimal counterexample.
+    let mut i = 0;
+    while i < current.len() {
+        let mut candidate = current.clone();
+        candidate.remove(i);
+        if fails(&candidate) {
+            current = candidate;
+        } else {
+            i += 1;
+        }
+    }
+    current
+}
+
+#[test]
+fn property_syntax_and_sexp_remain_consistent_across_seeded_programs() {
+    const CHAR_LITS: &[&str] = &[
+        "?a",
+        "?;",
+        "?\"",
+        "?(",
+        "?)",
+        "?[",
+        "?]",
+        "?\\\\",
+        "?\\\"",
+        "?\\;",
+        "?\\C-\"",
+        "?\\C-;",
+        "?\\M-\"",
+        "?\\S-;",
+        "?\\H-\"",
+        "?\\A-;",
+        "?\\s-\"",
+        "?\\^\"",
+        "?\\^;",
+        "?\\^\\(",
+        "?\\C-\\\"",
+        "?\\M-\\^\"",
+        "?\\x22",
+        "?\\u0022",
+        "?\\U0000003b",
+        "?\\042",
+    ];
+    const STR_INNERS: &[&str] = &[
+        "",
+        "plain",
+        "a\\\"b;c(d)[e]",
+        "(ignore-errors x)",
+        "\\\\",
+        "?\\C-\\\" ; not comment",
+    ];
+    const COMMENTS: &[&str] = &[
+        " simple comment",
+        " \"unterminated quote in comment",
+        " (require 'cl) [?a?\"]",
+        " ?\\C-\"",
+    ];
+    const SYMBOLS: &[&str] = &["foo", "foo?", "bar-baz?", "a\\?b", "\\?quoted"];
+    const ADJACENT_VECS: &[&str] = &["[?a?\"]", "[?\\C-\"?\\^;]", "[?\\\\?\"?;]"];
+    const QUOTED: &[&str] = &["'alpha", "#'car", "`(x ,y)"];
+
+    for seed in 0u64..256 {
+        let mut rng = SplitMix64(0x5eed_cafe_0000_0000 ^ seed);
+        let len = 1 + (rng.next_u64() as usize % 32);
+        let mut tokens = Vec::with_capacity(len);
+        for _ in 0..len {
+            let token = match rng.next_u64() % 6 {
+                0 => GeneratedToken::CharLiteral(rng.choose(CHAR_LITS)),
+                1 => GeneratedToken::StringLiteral(rng.choose(STR_INNERS)),
+                2 => GeneratedToken::CommentLine(rng.choose(COMMENTS)),
+                3 => GeneratedToken::Symbol(rng.choose(SYMBOLS)),
+                4 => GeneratedToken::AdjacentVector(rng.choose(ADJACENT_VECS)),
+                _ => GeneratedToken::QuotedSymbol(rng.choose(QUOTED)),
+            };
+            tokens.push(token);
+        }
+        if let Err(err) = check_syntax_and_sexp_invariants(&tokens) {
+            let minimal = shrink_tokens(&tokens, |candidate| {
+                check_syntax_and_sexp_invariants(candidate).is_err()
+            });
+            let minimal_err = check_syntax_and_sexp_invariants(&minimal).unwrap_err();
+            panic!(
+                "property failed at seed={seed:#x}\nminimal counterexample: {minimal:?}\nreason: {minimal_err}\ninitial reason: {err}"
+            );
+        }
+    }
+
+    // Verify shrinker reduces a multi-token sequence down to the exact minimal failing token.
+    let sample = vec![
+        GeneratedToken::Symbol("foo"),
+        GeneratedToken::CharLiteral("?\\C-\""),
+        GeneratedToken::StringLiteral("plain"),
+        GeneratedToken::AdjacentVector("[?a?\"]"),
+    ];
+    let shrunk = shrink_tokens(&sample, |candidate| {
+        candidate.contains(&GeneratedToken::AdjacentVector("[?a?\"]"))
+    });
+    assert_eq!(shrunk, vec![GeneratedToken::AdjacentVector("[?a?\"]")]);
+}
