@@ -49,7 +49,18 @@ jobs:
           fi
           if ! git diff --cached --quiet; then
             git commit -m 'Refresh package metadata'
-            git push
+            pushed_ok=false
+            for attempt in 1 2 3; do
+              if git pull --rebase origin master && git push origin HEAD:master; then
+                pushed_ok=true
+                break
+              fi
+              sleep $((attempt * 5))
+            done
+            if [ "$pushed_ok" != true ]; then
+              echo "Failed to rebase and push refreshed metadata after 3 attempts" >&2
+              exit 1
+            fi
             echo pushed=true >> "$GITHUB_OUTPUT"
             echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           fi

@@ -15,7 +15,7 @@ const aboutOpenGraph: Record<string, string> = {
   type: "article",
   url: aboutUrl,
   image: siteUrl + "og/about.png",
-  "image:alt": "About Elispore &amp; Package Checks",
+  "image:alt": "About Elispore & Package Checks",
   description: aboutDescription,
 }
 const aboutStructuredData = {
@@ -39,6 +39,95 @@ const aboutStructuredData = {
   ],
 }
 
+export function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;")
+}
+
+export function serializeJsonLd(value: unknown): string {
+  return JSON.stringify(value).replaceAll("<", "\\u003c")
+}
+
+function replaceExactCount(
+  input: string,
+  pattern: RegExp,
+  expectedCount: number,
+  label: string,
+  replacer: (...args: string[]) => string,
+): string {
+  let count = 0
+  const output = input.replace(pattern, (...args: unknown[]) => {
+    count++
+    return replacer(...args.filter((arg): arg is string => typeof arg === "string"))
+  })
+  if (count !== expectedCount) {
+    throw new Error(
+      `Expected ${expectedCount} ${label} replacement(s) in about page HTML, got ${count}`,
+    )
+  }
+  return output
+}
+
+export function buildAboutHtml(indexHtml: string): string {
+  const seenOgProperties = new Set<string>()
+  const out = replaceExactCount(indexHtml, /<head>[\s\S]*?<\/head>/, 1, "<head>", (head) => {
+    let updated = head
+    updated = replaceExactCount(
+      updated,
+      /<title>[^<]*<\/title>/,
+      1,
+      "<title>",
+      () => `<title>${escapeHtml(aboutTitle)}</title>`,
+    )
+    updated = replaceExactCount(
+      updated,
+      /<meta\s+name="description"[^>]*>/,
+      1,
+      'meta[name="description"]',
+      () => `<meta name="description" content="${escapeHtml(aboutDescription)}" />`,
+    )
+    updated = replaceExactCount(
+      updated,
+      /<link rel="canonical"[^>]*>/,
+      1,
+      'link[rel="canonical"]',
+      () => `<link rel="canonical" href="${escapeHtml(aboutUrl)}" />`,
+    )
+    updated = replaceExactCount(
+      updated,
+      /<meta\s+property="og:(title|type|url|image|image:alt|description)"[^>]*>/g,
+      Object.keys(aboutOpenGraph).length,
+      "meta[property^=og:]",
+      (_, property = "") => {
+        const content = aboutOpenGraph[property]
+        if (content === undefined) {
+          throw new Error(`Unexpected OpenGraph property: ${property}`)
+        }
+        seenOgProperties.add(property)
+        return `<meta property="og:${escapeHtml(property)}" content="${escapeHtml(content)}" />`
+      },
+    )
+    updated = replaceExactCount(
+      updated,
+      /<script type="application\/ld\+json">[\s\S]*?<\/script>/,
+      1,
+      'script[type="application/ld+json"]',
+      () => `<script type="application/ld+json">${serializeJsonLd(aboutStructuredData)}</script>`,
+    )
+    return updated
+  })
+  if (seenOgProperties.size !== Object.keys(aboutOpenGraph).length) {
+    throw new Error(
+      `Expected ${Object.keys(aboutOpenGraph).length} distinct OpenGraph properties, got ${seenOgProperties.size}`,
+    )
+  }
+  return out
+}
+
 function isCatalogInputPath(root: string, filePath: string): boolean {
   const rel = relative(root, filePath).replaceAll("\\", "/")
   return (
@@ -60,28 +149,7 @@ export default defineConfig({
         const directory = join(options.dir, "about")
         mkdirSync(directory, { recursive: true })
         const index = readFileSync(join(options.dir, "index.html"), "utf8")
-        const about = index.replace(/<head>[\s\S]*?<\/head>/, (head) =>
-          head
-            .replace(/<title>[^<]*<\/title>/, () => `<title>${aboutTitle}</title>`)
-            .replace(
-              /<meta\s+name="description"[^>]*>/,
-              () => `<meta name="description" content="${aboutDescription}" />`,
-            )
-            .replace(
-              /<link rel="canonical"[^>]*>/,
-              () => `<link rel="canonical" href="${aboutUrl}" />`,
-            )
-            .replace(
-              /<meta\s+property="og:(title|type|url|image|image:alt|description)"[^>]*>/g,
-              (_, property: string) =>
-                `<meta property="og:${property}" content="${aboutOpenGraph[property] ?? ""}" />`,
-            )
-            .replace(
-              /<script type="application\/ld\+json">[\s\S]*?<\/script>/,
-              () =>
-                `<script type="application/ld+json">${JSON.stringify(aboutStructuredData)}</script>`,
-            ),
-        )
+        const about = buildAboutHtml(index)
         writeFileSync(join(directory, "index.html"), about)
       },
     },
@@ -137,6 +205,6 @@ export default defineConfig({
     categories: { correctness: "error", suspicious: "warn" },
     options: { typeAware: true, typeCheck: true },
   },
-  test: { include: ["src/**/*.test.ts"] },
+  test: { include: ["src/**/*.test.{ts,tsx}"] },
   run: { tasks: { check: { command: "vp check && vp test" } } },
 })

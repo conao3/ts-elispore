@@ -1,8 +1,34 @@
-import { expect, test, vi } from "vite-plus/test"
-import { parseElpa, parseMelpa } from "../scripts/package-archives"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import { gzipSync } from "node:zlib"
+import { http, HttpResponse } from "msw"
+import { setupServer } from "msw/node"
+import { afterAll, afterEach, beforeAll, expect, test, vi } from "vite-plus/test"
 import { mergeCatalog } from "../scripts/catalog-import"
-import { installationExample } from "./snippet"
+import {
+  archiveSnapshot,
+  parseElpa,
+  parseMelpa,
+  readArchiveSnapshot,
+  refreshArchiveSnapshot,
+} from "../scripts/package-archives"
 import type { Entry } from "./catalog"
+import { installationExample } from "./snippet"
+
+const mswServer = setupServer()
+
+beforeAll(() => {
+  mswServer.listen()
+})
+
+afterEach(() => {
+  mswServer.resetHandlers()
+})
+
+afterAll(() => {
+  mswServer.close()
+})
 
 test("reads ELPA vectors without evaluating Lisp or requiring repository URLs", () => {
   const packages = parseElpa(
@@ -56,6 +82,71 @@ test("skips single malformed archive record with warning and fails when >5 recor
     expect(melpaOneBad.map((p) => p.name)).toEqual(["valid-pkg"])
   } finally {
     warn.mockRestore()
+  }
+})
+
+test("refreshArchiveSnapshot recovers from transient HTTP 500 and fails on persistent HTTP 500 or corrupt gzip", async () => {
+  const root = mkdtempSync(join(tmpdir(), "elispore-archives-msw-"))
+  mkdirSync(join(root, "examples"), { recursive: true })
+  const log = vi.spyOn(console, "log").mockImplementation(() => {})
+  try {
+    let melpaAttempts = 0
+    mswServer.use(
+      http.get("https://melpa.org/recipes.json", () => {
+        melpaAttempts++
+        if (melpaAttempts < 3) {
+          return new HttpResponse("Internal Server Error", { status: 500 })
+        }
+        return HttpResponse.json({ demo: { fetcher: "github", repo: "owner/demo" } })
+      }),
+      http.get("https://melpa.org/archive.json", () =>
+        HttpResponse.json({ demo: { desc: "Demo", ver: [1, 0] } }),
+      ),
+      http.get("https://elpa.gnu.org/packages/archive-contents", () =>
+        HttpResponse.text('(1 (gnu-demo . [(1 0) nil "GNU Demo" single]))'),
+      ),
+      http.get("https://elpa.nongnu.org/nongnu/archive-contents", () =>
+        HttpResponse.text('(1 (nongnu-demo . [(2 0) nil "NonGNU Demo" tar]))'),
+      ),
+    )
+    await refreshArchiveSnapshot(root, { retryDelayMs: 1 })
+    expect(melpaAttempts).toBe(3)
+    const snapshotRecords = readArchiveSnapshot(root)
+    expect(snapshotRecords.map((r) => r.name)).toEqual(["demo", "gnu-demo", "nongnu-demo"])
+
+    // Persistent HTTP 500 fails after retries and leaves existing valid snapshot intact
+    mswServer.use(
+      http.get(
+        "https://melpa.org/recipes.json",
+        () => new HttpResponse("Upstream outage", { status: 500 }),
+      ),
+    )
+    await expect(refreshArchiveSnapshot(root, { retryDelayMs: 1 })).rejects.toThrow(/500/)
+    expect(readArchiveSnapshot(root).map((r) => r.name)).toEqual([
+      "demo",
+      "gnu-demo",
+      "nongnu-demo",
+    ])
+
+    // Corrupt gzip in existing snapshot causes readArchiveSnapshot / refreshArchiveSnapshot to fail cleanly
+    const snapshotPath = join(root, archiveSnapshot)
+    mkdirSync(dirname(snapshotPath), { recursive: true })
+    writeFileSync(snapshotPath, Buffer.from("not-valid-gzip-bytes"))
+    expect(() => readArchiveSnapshot(root)).toThrow()
+
+    mswServer.use(
+      http.get("https://melpa.org/recipes.json", () =>
+        HttpResponse.json({ demo: { fetcher: "github", repo: "owner/demo" } }),
+      ),
+    )
+    await expect(refreshArchiveSnapshot(root, { retryDelayMs: 1 })).rejects.toThrow()
+
+    // Valid gzip containing malformed JSONL also fails cleanly
+    writeFileSync(snapshotPath, gzipSync(Buffer.from('{"invalid":true}\n')))
+    expect(() => readArchiveSnapshot(root)).toThrow()
+  } finally {
+    log.mockRestore()
+    rmSync(root, { recursive: true, force: true })
   }
 })
 

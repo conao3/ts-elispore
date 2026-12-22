@@ -8,18 +8,60 @@ const scratch = path.resolve(".claude-dev/scratch")
 const applies = (result, rule) => !(result.skipped ?? []).includes(rule.id)
 await mkdir(scratch, { recursive: true })
 const dist = path.resolve("dist")
+function parseHeadersRules(source) {
+  const rules = []
+  let current = null
+  for (const rawLine of source.split(/\r?\n/)) {
+    if (!rawLine.trim() || rawLine.trimStart().startsWith("#")) continue
+    if (/^\s/.test(rawLine)) {
+      if (!current) continue
+      const colon = rawLine.indexOf(":")
+      if (colon === -1) continue
+      current.headers.push([rawLine.slice(0, colon).trim(), rawLine.slice(colon + 1).trim()])
+    } else {
+      current = { pattern: rawLine.trim(), headers: [] }
+      rules.push(current)
+    }
+  }
+  return rules
+}
+function matchesHeaderPattern(pattern, pathname) {
+  if (pattern === "/*") return true
+  if (pattern.endsWith("/*")) return pathname.startsWith(pattern.slice(0, -1))
+  return pathname === pattern
+}
+function contentTypeFor(file) {
+  if (file.endsWith(".html")) return "text/html; charset=utf-8"
+  if (file.endsWith(".js")) return "text/javascript; charset=utf-8"
+  if (file.endsWith(".css")) return "text/css; charset=utf-8"
+  if (file.endsWith(".json")) return "application/json; charset=utf-8"
+  if (file.endsWith(".svg")) return "image/svg+xml"
+  if (file.endsWith(".png")) return "image/png"
+  if (file.endsWith(".ico")) return "image/x-icon"
+  if (file.endsWith(".txt")) return "text/plain; charset=utf-8"
+  if (file.endsWith(".xml")) return "application/xml; charset=utf-8"
+  return "application/octet-stream"
+}
+const headerRules = parseHeadersRules(await readFile(path.join(dist, "_headers"), "utf8"))
 let checksMode = "ready"
 let releaseChecks
+let catalogRequests = 0
 const server = createServer(async (req, res) => {
   try {
     const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname)
+    for (const rule of headerRules) {
+      if (matchesHeaderPattern(rule.pattern, pathname)) {
+        for (const [name, value] of rule.headers) res.setHeader(name, value)
+      }
+    }
+    if (pathname === "/catalog.json") catalogRequests++
     if (pathname === "/checks.json") {
       if (checksMode === "delayed")
         await new Promise((resolve) => {
           releaseChecks = resolve
         })
       if (checksMode === "invalid") {
-        res.setHeader("Content-Type", "application/json")
+        res.setHeader("Content-Type", "application/json; charset=utf-8")
         res.end('{"version":"invalid"}')
         return
       }
@@ -30,18 +72,7 @@ const server = createServer(async (req, res) => {
     )
     if (!file.startsWith(dist + path.sep)) throw Error("Invalid path")
     const body = await readFile(file)
-    res.setHeader(
-      "Content-Type",
-      file.endsWith(".html")
-        ? "text/html"
-        : file.endsWith(".js")
-          ? "text/javascript"
-          : file.endsWith(".css")
-            ? "text/css"
-            : file.endsWith(".json")
-              ? "application/json"
-              : "application/octet-stream",
-    )
+    res.setHeader("Content-Type", contentTypeFor(file))
     res.end(body)
   } catch {
     res.statusCode = 404
@@ -92,6 +123,12 @@ try {
       pending.delete(m.id)
     }
     if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails)
+    if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") {
+      errors.push({ type: "console.error", args: m.params.args })
+    }
+    if (m.method === "Log.entryAdded" && m.params.entry?.level === "error") {
+      errors.push({ type: "log.error", entry: m.params.entry })
+    }
   })
   async function send(method, params = {}) {
     const n = ++id
@@ -112,7 +149,16 @@ try {
     return r.result.value
   }
   async function settle() {
-    await evaluate("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+    try {
+      await evaluate("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+    } catch (error) {
+      if (!(
+        error instanceof Error &&
+        /Inspected target navigated or closed|Execution context was destroyed/.test(error.message)
+      )) {
+        throw error
+      }
+    }
   }
   async function key(keyName, code, windowsVirtualKeyCode) {
     await send("Input.dispatchKeyEvent", {
@@ -150,7 +196,16 @@ try {
   }
   async function waitFor(expression) {
     for (let i = 0; i < 100; i++) {
-      if (await evaluate(expression)) return
+      try {
+        if (await evaluate(expression)) return
+      } catch (error) {
+        if (!(
+          error instanceof Error &&
+          /Inspected target navigated or closed|Execution context was destroyed/.test(error.message)
+        )) {
+          throw error
+        }
+      }
       await new Promise((r) => setTimeout(r, 100))
     }
     const location = await evaluate("location.href")
@@ -182,6 +237,8 @@ try {
   })
   await send("Fetch.enable", { patterns: [{ urlPattern: "https://github.com/*.png?size=80" }] })
   await send("Runtime.enable")
+  await send("Log.enable")
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true })
   await send("Emulation.setDeviceMetricsOverride", {
     width: 1440,
     height: 1100,
@@ -264,6 +321,20 @@ try {
   assert.equal(await evaluate("document.querySelector('#query').value"), "")
   assert.equal(await evaluate("new URL(location.href).searchParams.get('q')"), "")
   assert.equal(await evaluate(`document.querySelector('input[name="archived"]').checked`), true)
+  assert.match(await evaluate("document.querySelector('.more').textContent"), /\(30 of [\d,]+\)/)
+  await evaluate(
+    `(()=>{const el=document.querySelector('aside .disabled-trigger');el.scrollIntoView({block:'center'});document.querySelector('aside input[name="archived"]').focus()})()`,
+  )
+  await settle()
+  await key("Tab", "Tab", 9)
+  assert.equal(await evaluate("document.activeElement.matches('aside .disabled-trigger')"), true)
+  await waitFor("Boolean(document.querySelector('[role=tooltip]'))")
+  assert.match(
+    await evaluate("document.querySelector('[role=tooltip]').textContent"),
+    /No active filters to clear/,
+  )
+  await evaluate("document.querySelector('aside .disabled-trigger').blur()")
+  await settle()
   const topArchived = catalog.entries
     .filter((e) => e.archived)
     .toSorted((a, b) => b.stars - a.stars)[0]
@@ -380,12 +451,26 @@ try {
   )
   await click(`${disabled} .copy`)
   assert.equal(await evaluate("window.copiedSnippet ?? null"), null)
-  await evaluate(`document.querySelector('${disabled} .snippet-switch button:last-child').focus()`)
+  await evaluate(
+    `(()=>{const el=document.querySelector('${disabled} .disabled-trigger');el.scrollIntoView({block:'center'});document.querySelector('${disabled} .snippet-switch button:last-child').focus()})()`,
+  )
+  await settle()
   await key("Tab", "Tab", 9)
   assert.equal(
     await evaluate(`document.activeElement.matches('${disabled} .copy, ${disabled} pre')`),
     false,
   )
+  assert.equal(
+    await evaluate(`document.activeElement.matches('${disabled} .disabled-trigger')`),
+    true,
+  )
+  await waitFor("Boolean(document.querySelector('[role=tooltip]'))")
+  assert.match(
+    await evaluate("document.querySelector('[role=tooltip]').textContent"),
+    /hg.*requires Git/,
+  )
+  await evaluate(`document.querySelector('${disabled} .disabled-trigger').blur()`)
+  await settle()
   const archivesScreenshot = await send("Page.captureScreenshot", {
     format: "png",
     captureBeyondViewport: false,
@@ -520,6 +605,10 @@ try {
   assert.equal(
     await evaluate(`document.querySelector('#query').getAttribute('aria-invalid')`),
     "true",
+  )
+  assert.equal(
+    await evaluate(`document.querySelector('#query-status').getAttribute('role')`),
+    "alert",
   )
   await edit("repo:minad/vertico")
   await evaluate(`document.querySelector('.package > .package-row').click()`)
@@ -769,6 +858,13 @@ try {
   await key("Escape", "Escape", 27)
   assert.equal(await evaluate(`document.querySelector('[role=dialog]')`), null)
   assert.equal(await evaluate(`document.activeElement.id`), "mobile-filter")
+  await edit('language:"Emacs')
+  await click("#mobile-filter")
+  await waitFor(`Boolean(document.querySelector('[role=dialog] .sheet-error[role=alert]'))`)
+  await click("[role=dialog] .edit-query-button")
+  await waitFor(
+    `document.querySelector('[role=dialog]') === null && document.activeElement?.id === 'query'`,
+  )
   await edit("repo:minad/vertico")
   await click("#mobile-filter")
   await click(".show-results")
@@ -943,6 +1039,17 @@ try {
   )
   assert.equal(await evaluate(`document.querySelector('.check-score')`), null)
   if (!process.argv[2]) {
+    const checksHeaderResponse = await fetch(origin + "/checks.json", { method: "HEAD" })
+    assert.equal(
+      checksHeaderResponse.headers.get("cache-control"),
+      "public, max-age=3600, stale-while-revalidate=86400",
+    )
+    assert.match(
+      checksHeaderResponse.headers.get("content-security-policy") ?? "",
+      /connect-src 'self' https:\/\/cloudflareinsights\.com/,
+    )
+    await send("Network.enable")
+    await send("Network.setCacheDisabled", { cacheDisabled: true })
     checksMode = "delayed"
     await send("Page.navigate", { url: origin + "/?q=repo:minad/vertico" })
     await waitFor(`Boolean(document.querySelector('.repo-trigger'))`)
@@ -957,6 +1064,23 @@ try {
     await waitFor(`Boolean(document.querySelector('.repo-trigger'))`)
     await settle()
     assert.equal(await evaluate(`document.querySelector('.check-score') === null`), true)
+
+    const beforeAboutCatalog = catalogRequests
+    checksMode = "delayed"
+    await send("Page.navigate", { url: origin + "/about/" })
+    await waitFor(`Boolean(document.querySelector('.about-checks-status[role=status]'))`)
+    assert.equal(catalogRequests, beforeAboutCatalog)
+    assert.ok(releaseChecks)
+    releaseChecks()
+    await waitFor(`document.querySelectorAll('.about-rule').length > 0`)
+
+    checksMode = "invalid"
+    await send("Page.navigate", { url: origin + "/about/" })
+    await waitFor(`Boolean(document.querySelector('.about-checks-error[role=alert]'))`)
+    assert.equal(catalogRequests, beforeAboutCatalog)
+    checksMode = "ready"
+    await click(".about-checks-error button")
+    await waitFor(`document.querySelectorAll('.about-rule').length > 0`)
   }
   assert.deepEqual(errors, [])
   console.log(

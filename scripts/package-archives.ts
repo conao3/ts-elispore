@@ -3,7 +3,12 @@ import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { gunzipSync, gzipSync } from "node:zlib"
 import * as z from "zod"
-import { archivePackageSchema, melpaRecipeSchema, packageNameSchema } from "../src/catalog.ts"
+import {
+  archivePackageSchema,
+  melpaRecipeSchema,
+  normalizeSafeUrl,
+  packageNameSchema,
+} from "../src/catalog.ts"
 import { assertNoExcessiveShrinkage } from "./github-graphql.ts"
 
 const MAX_SKIPPED_RECORDS = 5
@@ -33,10 +38,8 @@ const recipeHosts: Record<string, string> = {
   sourcehut: "https://git.sr.ht/",
 }
 
-export function safeUrl(value?: string, protocols = ["https:", "http:"]) {
-  const url = value && URL.parse(value)
-  if (url && protocols.includes(url.protocol) && !url.username && !url.password) return url.href
-  return undefined
+export function safeUrl(value?: string, protocols: readonly string[] = ["https:", "http:"]) {
+  return normalizeSafeUrl(value, protocols)
 }
 
 export function githubRepositoryName(url?: string) {

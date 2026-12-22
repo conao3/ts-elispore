@@ -21,6 +21,14 @@ jobs:
         env:
           LEANFRAN_OFFLINE: "1"
       - run: nix build
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: cachix/install-nix-action@v32.1.1
+      - run: nix develop --command pnpm install --frozen-lockfile
+      - run: nix develop --command pnpm run build
+      - run: nix develop .#browser --command node test/browser.mjs
   proofs:
     runs-on: ubuntu-latest
     steps:

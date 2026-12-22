@@ -1,14 +1,14 @@
 # Elispore
 
-> Elispore is a searchable catalog of Emacs packages hosted on GitHub. It shows package metadata and the results of checks based on MELPA, GNU ELPA, and Emacs Lisp conventions.
+> Elispore is a searchable catalog of Emacs packages across MELPA, GNU ELPA, NonGNU ELPA, and GitHub. It shows package metadata, installation examples, and the results of checks based on MELPA, GNU ELPA, and Emacs Lisp conventions.
 
 ## When to use
 
-Use Elispore to find Emacs packages, compare package check results, or locate an upstream repository and installation example.
+Use Elispore to find Emacs packages across MELPA, GNU ELPA, NonGNU ELPA, and GitHub, verify unused symbol prefixes, compare package check results, or copy an upstream installation example.
 
 ## Pages
 
-- [Package search](https://elispore.conao3.com/): Search and filter the catalog.
+- [Package search](https://elispore.conao3.com/): Search and filter the catalog across all four sources.
 - [About](https://elispore.conao3.com/about/): Learn how Elispore collects packages and what each check evaluates.
 
 ## Data endpoints

@@ -11,8 +11,33 @@ export const sourceLabels: Record<Source, string> = {
   "nongnu-elpa": "NonGNU ELPA",
 }
 export const packageNameSchema = z.string().regex(/^[a-zA-Z0-9@][a-zA-Z0-9@+_.-]*$/)
-const webUrl = z.url({ protocol: /^https?$/ })
-const gitUrl = z.url({ protocol: /^(https?|git|ssh)$/ })
+
+export function normalizeSafeUrl(
+  value?: string,
+  protocols: readonly string[] = ["https:", "http:"],
+): string | undefined {
+  const url = value ? URL.parse(value) : null
+  if (!url || !protocols.includes(url.protocol) || url.password) return undefined
+  if (url.username) {
+    if (url.protocol !== "ssh:" || !/^[a-zA-Z0-9._-]+$/.test(url.username)) {
+      return undefined
+    }
+  }
+  return url.href
+}
+
+const webUrl = z
+  .url({ protocol: /^https?$/ })
+  .refine(
+    (value) => normalizeSafeUrl(value, ["https:", "http:"]) !== undefined,
+    "Web URL must not contain credentials.",
+  )
+const gitUrl = z
+  .url({ protocol: /^(https?|git|ssh)$/ })
+  .refine(
+    (value) => normalizeSafeUrl(value, ["https:", "http:", "git:", "ssh:"]) !== undefined,
+    "Git URL contains disallowed credentials.",
+  )
 const repositoryName = z.string().regex(/^[a-z0-9-]+\/[a-z0-9_.-]+$/i)
 export const archivePackageSchema = z.object({
   name: packageNameSchema,

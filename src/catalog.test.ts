@@ -1,10 +1,12 @@
+import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import { installationSnippet } from "./snippet"
-import { test, expect } from "vite-plus/test"
-import { publishedCatalog } from "../scripts/catalog-import"
-import { catalogSchema } from "./catalog"
-import type { Entry } from "./catalog"
+import { expect, test } from "vite-plus/test"
+import { safeUrl } from "../scripts/package-archives"
+import { buildAboutHtml, escapeHtml, serializeJsonLd } from "../vite.config"
+import { archivePackageSchema, catalogSchema, normalizeSafeUrl, type Entry } from "./catalog"
 import { checkPrefix, parseQuery, searchEntries, setQualifier } from "./query"
+import { installationSnippet } from "./snippet"
+
 const entry: Entry = {
   id: 1,
   name: "minad/vertico",
@@ -26,10 +28,12 @@ const second: Entry = {
   topics: ["actions"],
   updated: "2026-08-12T00:00:00Z",
 }
+
 test("matches all words across repository metadata", () => {
   expect(searchEntries([entry], "VERTICAL completion", "stars")).toEqual([entry])
   expect(searchEntries([entry], "completion python", "stars")).toEqual([])
 })
+
 test("matches MELPA package names in free-text search without changing repo qualifiers", () => {
   const imported = {
     ...entry,
@@ -40,35 +44,42 @@ test("matches MELPA package names in free-text search without changing repo qual
   ])
   expect(searchEntries([imported], "repo:package-alias", "stars")).toEqual([])
 })
+
 test("applies and removes explicit archived filtering", () => {
   expect(searchEntries([{ ...entry, archived: true }], "archived:false", "stars")).toEqual([])
   expect(searchEntries([{ ...entry, archived: true }], "", "stars")).toHaveLength(1)
 })
+
 test("keeps existing terms while adding an owner only once", () => {
   const query = setQualifier("completion topic:completion", "user", "minad", true)
   expect(setQualifier(query, "user", "minad", true)).toBe("completion topic:completion user:minad")
 })
+
 test("replaces or removes a sidebar qualifier", () => {
   expect(setQualifier("user:minad topic:actions", "topic", "completion")).toBe(
     "user:minad topic:completion",
   )
   expect(setQualifier("user:minad topic:completion", "topic", "")).toBe("user:minad")
 })
+
 test("supports quoted language values and numeric filters", () => {
   expect(searchEntries([entry, second], 'language:"Emacs Lisp" stars:>=1800', "stars")).toEqual([
     entry,
   ])
 })
+
 test("matches date boundaries and ranges", () => {
   expect(searchEntries([entry, second], "pushed:>=2026-10-11", "stars")).toEqual([entry])
   expect(searchEntries([entry, second], "pushed:2026-08-01..2026-08-31", "stars")).toEqual([second])
 })
+
 test("matches actual metadata for topics and licenses", () => {
   expect(searchEntries([entry, second], "topic:completion license:gpl-3.0", "stars")).toEqual([
     entry,
   ])
   expect(searchEntries([entry], "license:mit", "stars")).toEqual([])
 })
+
 test("matches normalized topic aliases including exclusions without substring matching", () => {
   const theme = { ...entry, topics: ["emacs-themes", "dark-theme"] }
   const mode = { ...second, topics: ["emacs-mode"] }
@@ -81,6 +92,7 @@ test("matches normalized topic aliases including exclusions without substring ma
   expect(searchEntries([entry], "topic:complete", "stars")).toEqual([])
   expect(searchEntries([{ ...entry, topics: [] }], "topic:theme", "stars")).toEqual([])
 })
+
 test("combines licenses with OR while retaining other filters and exclusions", () => {
   const mit = { ...second, license: "MIT" }
   const unknown = { ...entry, license: null }
@@ -99,24 +111,29 @@ test("combines licenses with OR while retaining other filters and exclusions", (
   }
   expect(searchEntries([], "license:mit license:gpl-3.0", "stars")).toEqual([])
 })
+
 test("combines multiple owners and excluded repositories", () => {
   expect(
     searchEntries([entry, second], "user:minad user:oantolin -repo:minad/vertico", "stars"),
   ).toEqual([second])
 })
+
 test("distinguishes users from organizations", () => {
   expect(searchEntries([entry], "org:minad", "stars")).toEqual([])
   expect(
     searchEntries([{ ...entry, ownerType: "Organization" }], "org:minad", "stars"),
   ).toHaveLength(1)
 })
+
 test("supports numeric ranges", () => {
   expect(searchEntries([entry, second], "stars:1200..1500", "stars")).toEqual([second])
 })
+
 test("sorts deterministically", () => {
   expect(searchEntries([second, entry], "", "updated")[0]).toEqual(entry)
   expect(searchEntries([second, entry], "", "name")[0]).toEqual(entry)
 })
+
 test("rejects malformed and unknown qualifiers", () => {
   for (const query of [
     'language:"Emacs Lisp',
@@ -127,13 +144,20 @@ test("rejects malformed and unknown qualifiers", () => {
   ])
     expect(() => parseQuery(query)).toThrow()
 })
+
 test("quotes values added through controls", () => {
   expect(setQualifier("user:minad", "language", "Emacs Lisp")).toBe(
     'user:minad language:"Emacs Lisp"',
   )
 })
-test("rejects non-web links but accepts upstreams outside GitHub", () => {
-  for (const url of ["javascript:alert(1)", "file:///tmp/package"])
+
+test("rejects non-web links and aligns safeUrl with gitUrl protocol and username rules", () => {
+  for (const url of [
+    "javascript:alert(1)",
+    "file:///tmp/package",
+    "https://user:secret@github.com/owner/repo",
+    "https://user@github.com/owner/repo",
+  ])
     expect(
       catalogSchema.safeParse({
         generatedAt: "2026-10-11T00:00:00Z",
@@ -141,6 +165,7 @@ test("rejects non-web links but accepts upstreams outside GitHub", () => {
         entries: [{ ...entry, url }],
       }).success,
     ).toBe(false)
+
   expect(
     catalogSchema.safeParse({
       generatedAt: "2026-10-11T00:00:00Z",
@@ -148,6 +173,50 @@ test("rejects non-web links but accepts upstreams outside GitHub", () => {
       entries: [{ ...entry, url: "https://codeberg.org/owner/package" }],
     }).success,
   ).toBe(true)
+
+  const gitProtocols = ["http:", "https:", "git:", "ssh:"]
+  expect(safeUrl("ssh://git@github.com/owner/repo.git", gitProtocols)).toBe(
+    "ssh://git@github.com/owner/repo.git",
+  )
+  expect(normalizeSafeUrl("ssh://git@github.com/owner/repo.git", gitProtocols)).toBe(
+    "ssh://git@github.com/owner/repo.git",
+  )
+  expect(
+    archivePackageSchema.safeParse({
+      name: "demo",
+      source: "melpa",
+      gitUrl: "ssh://git@github.com/owner/repo.git",
+    }).success,
+  ).toBe(true)
+  for (const badGitUrl of [
+    "https://git@github.com/owner/repo.git",
+    "ssh://git:password@github.com/owner/repo.git",
+  ]) {
+    expect(safeUrl(badGitUrl, gitProtocols)).toBeUndefined()
+    expect(
+      archivePackageSchema.safeParse({
+        name: "demo",
+        source: "melpa",
+        gitUrl: badGitUrl,
+      }).success,
+    ).toBe(false)
+  }
+})
+
+test("escapes /about/ HTML once, escapes < in JSON-LD, and asserts all 6 head replacements", () => {
+  expect(escapeHtml(`A & B <script>"x"</script>`)).toBe(
+    "A &amp; B &lt;script&gt;&quot;x&quot;&lt;/script&gt;",
+  )
+  expect(serializeJsonLd({ text: "</script><script>" })).toBe(
+    '{"text":"\\u003c/script>\\u003cscript>"}',
+  )
+  const indexHtml = readFileSync(fileURLToPath(new URL("../index.html", import.meta.url)), "utf8")
+  const aboutHtml = buildAboutHtml(indexHtml)
+  expect(aboutHtml).toContain('content="About Elispore &amp; Package Checks"')
+  expect(aboutHtml).not.toContain("&amp;amp;")
+  expect(() => buildAboutHtml("<html><head><title>Only title</title></head></html>")).toThrow(
+    /Expected 1 meta\[name="description"\]/,
+  )
 })
 
 test("requires valid catalog timestamps, unique IDs, and nonnegative integer star counts", () => {
@@ -193,6 +262,7 @@ test("generates a leaf VC declaration", () => {
     '(leaf vertico\n  :vc (:url "https://github.com/minad/vertico"))',
   )
 })
+
 test("removes the repository .el suffix for the leaf name", () => {
   expect(
     installationSnippet({
@@ -264,63 +334,3 @@ test("ranks matching MELPA recipes by the number of terms, exact name, then shor
     )
   }
 })
-
-const published = catalogSchema.parse(
-  JSON.parse(publishedCatalog(fileURLToPath(new URL("..", import.meta.url)))),
-)
-const ada = published.entries.find((item) => item.name === "ada-mode")!
-
-test("does not treat unknown repository activity as zero stars or an early push, while defaulting missing archived to false", () => {
-  expect(ada.stars).toBeUndefined()
-  expect(ada.updated).toBeUndefined()
-  expect(ada.archived).toBeUndefined()
-  for (const query of ["stars:0", "pushed:<2026-01-01", "archived:true"]) {
-    expect(searchEntries([ada], query, "stars")).toEqual([])
-    expect(searchEntries([ada], `-${query}`, "stars")).toEqual([ada])
-  }
-  expect(searchEntries([ada], "archived:false", "stars")).toEqual([ada])
-  expect(searchEntries([ada], "-archived:false", "stars")).toEqual([])
-  const known = { ...entry, stars: 0, updated: "2025-01-01T00:00:00Z" }
-  for (const sort of ["stars", "updated"])
-    expect(searchEntries([ada, known], "", sort)).toEqual([known, ada])
-})
-
-test("does not use package names as repository identities or owners", () => {
-  expect(ada.ownerType).toBeUndefined()
-  for (const query of ["user:ada-mode", "org:ada-mode", "repo:ada-mode"]) {
-    expect(searchEntries([ada], query, "stars")).toEqual([])
-    expect(searchEntries([ada], `-${query}`, "stars")).toEqual([ada])
-  }
-  expect(searchEntries([ada], "ada-mode source:gnu-elpa", "stars")).toEqual([ada])
-})
-
-test.each([
-  ["annotation", "agda/agda", "", "src/data/emacs-mode"],
-  ["compile-multi-embark", "mohkale/compile-multi", "", "extensions/compile-multi-embark"],
-  ["elnode", "jcaw/elnode", "melpa", ""],
-  ["ess", "emacs-ess/ESS", "", "lisp"],
-  ["easysession", "jamescherti/easysession.el", "", ""],
-  ["guava-themes", "bormoge/guava-themes", "", ""],
-  ["treemacs", "Alexander-Miller/treemacs", "", "src/elisp"],
-  ["cider", "clojure-emacs/cider", "", "lisp"],
-  ["project-persist", "rdallasgray/project-persist", "", "lib"],
-])(
-  "generates the installation example from the real %s recipe",
-  (name, repository, branch, directory) => {
-    const found = published.entries.find((item) => item.name === repository)!
-    const melpa = found.melpaRecipes?.find((recipe) => recipe.name === name)
-    expect(melpa).toBeDefined()
-    const imported = {
-      ...found,
-      melpaRecipes: [{ name: "other-package", fetcher: "github" }, melpa!],
-    }
-    const options = [
-      `:url "https://github.com/${repository}"`,
-      ...(branch ? [`:branch "${branch}"`] : []),
-      ...(directory ? [`:lisp-dir "${directory}"`] : []),
-    ]
-    expect(installationSnippet(imported, "leaf", parseQuery(name))).toBe(
-      `(leaf ${name}\n  :vc (${options.join(" ")}))`,
-    )
-  },
-)

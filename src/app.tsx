@@ -43,7 +43,10 @@ export function App() {
   useEffect(() => {
     const controller = new AbortController()
     setChecksState({ status: "loading" })
-    fetch("/checks.json", { signal: controller.signal })
+    fetch("/checks.json", {
+      signal: controller.signal,
+      ...(checksReload > 0 ? { cache: "reload" } : {}),
+    })
       .then((response) => {
         if (!response.ok) throw new Error("Checks unavailable")
         return response.json()
@@ -81,7 +84,10 @@ export function App() {
     const controller = new AbortController()
     setLoading(true)
     setLoadError(false)
-    fetch("/catalog.json", { signal: controller.signal })
+    fetch("/catalog.json", {
+      signal: controller.signal,
+      ...(reload > 0 ? { cache: "reload" } : {}),
+    })
       .then((response) => {
         if (!response.ok) throw new Error("Could not load the package catalog.")
         return response.json()
