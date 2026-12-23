@@ -185,6 +185,16 @@ The `Deploy` workflow (`.github/workflows/deploy.yml`) runs in the GitHub enviro
 gh workflow run deploy.yml -R conao3/ts-elispore --ref master
 ```
 
+### The site below s.conao3.com
+
+`pnpm run build:tools` builds a second site for `https://s.conao3.com/tools/elispore/` into `dist-tools/`: the same search plus a static page for each package that is both widely used and documented in its source. The Worker `elispore-tools` in `wrangler.tools.jsonc` serves it. The manual `Deploy tools site` workflow checks, builds and pushes `master` to the `deploy-tools` branch, which Workers Builds must watch with the build command `pnpm run build:tools` and the deploy command `npx wrangler deploy -c wrangler.tools.jsonc`.
+
+`pnpm run details` refreshes the package texts in `examples/package-details.jsonl.gz`. It downloads about 1,300 packages and takes about a minute.
+
+After the new address is live, deploying `redirect/wrangler.jsonc` replaces `elispore.conao3.com` with permanent redirects that keep the path and the query. The daily refresh deploys the root `wrangler.jsonc` to the same Worker, so disconnect its Workers Builds first.
+
+### Local deployment
+
 For a local deployment, provide `CLOUDFLARE_API_TOKEN` (from 1Password “Cloudflare API token (Workers deploy, conao3@gmail.com)”) and run `nix develop --command pnpm exec wrangler deploy`. `wrangler deploy --dry-run` validates the deployment without publishing.
 
 ## License

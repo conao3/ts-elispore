@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "elispore-tools",
+  "account_id": "31d70a83a3750c0fd66140fe200f2f29",
+  "compatibility_date": "2026-11-13",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist-tools",
+    "base_path": "/tools/elispore",
+    "not_found_handling": "404-page",
+  },
+  // Another Worker owns s.conao3.com as a custom domain. "/*" does not match
+  // the URL without the trailing slash, so it needs a route of its own.
+  "routes": [
+    { "pattern": "s.conao3.com/tools/elispore/*", "zone_name": "conao3.com" },
+    { "pattern": "s.conao3.com/tools/elispore", "zone_name": "conao3.com" },
+  ],
+}

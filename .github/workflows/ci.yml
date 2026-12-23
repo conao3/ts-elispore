@@ -13,6 +13,7 @@ jobs:
       - uses: cachix/install-nix-action@v32.1.1
       - run: nix develop --command pnpm install --frozen-lockfile
       - run: nix develop --command pnpm exec vp run check
+      - run: nix develop --command pnpm run build:tools
       - run: nix develop --command cargo fmt --manifest-path checker/Cargo.toml --check
       - run: nix develop --command cargo clippy --manifest-path checker/Cargo.toml -- -D warnings
         env:

@@ -30,6 +30,9 @@ sorted result keys and compact JSON. Errors are reported per package and
 excluded from the printed rule pass-rate denominator. Index/network/CLI errors
 that prevent discovery terminate the command.
 
+`--details FILE` writes the public commands, user options and the first prose paragraphs of the
+commentary of each package to `FILE` instead of checking the packages. It does not use the cache.
+
 ## Rules
 
 Required rules make up a package's score. Every rule carries its sources: a

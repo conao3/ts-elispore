@@ -1,4 +1,5 @@
 pub mod archive;
+pub mod details;
 pub mod emacs_regex;
 pub mod melpazoid;
 pub mod scanner;

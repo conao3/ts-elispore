@@ -1,20 +1,21 @@
 import { Link } from "react-aria-components"
 import { Github } from "../footer"
+import { base, hasPackagePages } from "../site"
 
 export function Header({
   packageCount,
   refreshedDate,
-  isAboutPage,
+  page,
 }: {
   packageCount: number
   refreshedDate: string
-  isAboutPage: boolean
+  page: "search" | "about" | "packages"
 }) {
   return (
     <header>
       <div className="header-inner">
         <div className="brand-group">
-          <Link className="brand" href="/" aria-label="Elispore home">
+          <Link className="brand" href={base} aria-label="Elispore home">
             <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
               <path
                 d="M12 1v22M1 12h22M4 4l16 16M4 20L20 4"
@@ -34,7 +35,7 @@ export function Header({
           </Link>
         </div>
         <div className="catalog-meta">
-          {!isAboutPage && (
+          {page === "search" && (
             <>
               <span>{packageCount.toLocaleString("en")} packages</span>
               <span>
@@ -45,7 +46,20 @@ export function Header({
             </>
           )}
         </div>
-        <Link className="add-recipe" href="/about/" aria-current={isAboutPage ? "page" : undefined}>
+        {hasPackagePages && (
+          <Link
+            className="header-link"
+            href={`${base}packages/`}
+            aria-current={page === "packages" ? "page" : undefined}
+          >
+            Packages
+          </Link>
+        )}
+        <Link
+          className="add-recipe"
+          href={`${base}about/`}
+          aria-current={page === "about" ? "page" : undefined}
+        >
           Add recipe
         </Link>
         <Link

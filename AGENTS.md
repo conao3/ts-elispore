@@ -17,3 +17,11 @@ The offline-buildable Rust checker in `checker/` applies MELPA's CONTRIBUTING.or
 Default installation examples to leaf `:vc` declarations using the upstream URL. Keep leaf/use-package selector buttons at the top right of the dark, syntax-colored code block, and copy the displayed format exactly.
 
 Keep copy functional and sparse. Start with search and results. Avoid promotional heroes, eyebrow labels, repeated package names/descriptions in expanded rows, and routine active-state badges. Show exceptional archived state; put installation requirements behind a disclosure. Preserve accessible names and useful filter/column labels.
+
+## Two sites
+
+The default build is `https://elispore.conao3.com`, which the daily metadata refresh deploys. `ELISPORE_SITE=tools` (`pnpm run build:tools`, output `dist-tools/`) builds the site for `https://s.conao3.com/tools/elispore/`, served by the separate Worker in `wrangler.tools.jsonc`. Only this build has the static package pages. Use `base` from `src/site.ts` for every local link, and keep the default output unchanged when working on the package pages. The host's other pages come from another repository; neither build reads the other's files.
+
+`pnpm run details` chooses the packages with a page and reads their commands, user options and commentary with `elispore-check --details`. It writes `examples/package-details.jsonl.gz`, which is committed so that builds need neither Rust nor the network. The thresholds are in `src/package-details.ts`. A package keeps its page after falling below them. Add articles that cover a package to `src/related-posts.ts` by hand; matching by title gives false hits. `scripts/check-tools-dist.mjs` checks every built page.
+
+`redirect/` holds the redirects that replace the site on `elispore.conao3.com` after the new address is live. No workflow deploys it.

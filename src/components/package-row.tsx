@@ -17,6 +17,7 @@ import { Github } from "../footer"
 import { PackageChecks } from "../package-checks"
 import { relativeTime, tokenizeSnippet } from "../presentation"
 import type { Filter } from "../query"
+import { hasPackagePage, packagePath } from "../site"
 import {
   installationExample,
   matchingPackage,
@@ -239,6 +240,9 @@ export function PackageRow({
                 README
                 <ExternalLink size={11} aria-hidden="true" />
               </Link>
+            )}
+            {hasPackagePage(preferredPackage) && (
+              <Link href={packagePath(preferredPackage)}>Commands and options</Link>
             )}
           </div>
         </div>

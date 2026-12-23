@@ -2,6 +2,7 @@ use anyhow::{bail, Context, Result};
 use clap::Parser;
 use elispore_check::{
     archive::{self, Package, MAX_BYTES},
+    details::{self, Details},
     melpazoid, policy, RULE_SET_VERSION,
 };
 use futures::{stream, StreamExt};
@@ -45,6 +46,10 @@ struct Args {
     cache: Option<PathBuf>,
     #[arg(long, default_value = "public/checks.json")]
     output: PathBuf,
+    /// Write the commands, user options and commentary of the packages to this
+    /// file instead of checking them.
+    #[arg(long)]
+    details: Option<PathBuf>,
     #[arg(long)]
     force: bool,
     #[arg(long, default_value_t = 0.05)]
@@ -256,6 +261,39 @@ async fn check(
     ))
 }
 
+async fn write_details(
+    client: &reqwest::Client,
+    packages: &[Package],
+    jobs: u16,
+    max_error_rate: f64,
+    output: &Path,
+) -> Result<()> {
+    let mut pending = stream::iter(packages.iter().map(|package| async move {
+        let result = async {
+            let (_, bytes) = request_with_retry(|| client.get(&package.url), true).await?;
+            details::extract(package, &bytes)
+        };
+        (package, result.await)
+    }))
+    .buffer_unordered(usize::from(jobs));
+    let mut results: BTreeMap<&str, Details> = BTreeMap::new();
+    while let Some((package, result)) = pending.next().await {
+        match result {
+            Ok(value) => {
+                results.insert(&package.key, value);
+            }
+            Err(error) => eprintln!("warning: {}: {error:#}", package.key),
+        }
+    }
+    let errors = packages.len() - results.len();
+    if errors as f64 > max_error_rate * packages.len() as f64 {
+        bail!("could not read {errors} of {} packages", packages.len());
+    }
+    write_atomic(output, &serde_json::to_vec(&results)?)?;
+    println!("Details: {}; errors: {errors}", results.len());
+    Ok(())
+}
+
 async fn evaluate_batch(
     client: &reqwest::Client,
     packages: &[Package],
@@ -399,6 +437,9 @@ async fn main() -> Result<()> {
         .retain(|p| !only_filtered || args.only.contains(&p.name) || args.only.contains(&p.key));
     packages.sort_by(|a, b| a.key.cmp(&b.key));
     packages.dedup_by(|a, b| a.key == b.key);
+    if let Some(output) = &args.details {
+        return write_details(&client, &packages, args.jobs, args.max_error_rate, output).await;
+    }
     let summary = evaluate_batch(
         &client,
         &packages,

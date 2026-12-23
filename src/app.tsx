@@ -32,18 +32,19 @@ import {
   setQualifier,
   setSelectedQualifiers,
 } from "./query"
+import { base } from "./site"
 import { isSortOrder, readSearchState, writeSearchState } from "./search-state"
 import { normalizeTopic } from "./topics"
 
 export function App() {
-  const isAboutPage = window.location.pathname.replace(/\/$/, "") === "/about"
+  const isAboutPage = window.location.pathname.replace(/\/$/, "") === `${base}about`
   const [checksState, setChecksState] = useState<ChecksState>({ status: "loading" })
   const [checksReload, setChecksReload] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
     setChecksState({ status: "loading" })
-    fetch("/checks.json", {
+    fetch(`${base}checks.json`, {
       signal: controller.signal,
       ...(checksReload > 0 ? { cache: "reload" } : {}),
     })
@@ -84,7 +85,7 @@ export function App() {
     const controller = new AbortController()
     setLoading(true)
     setLoadError(false)
-    fetch("/catalog.json", {
+    fetch(`${base}catalog.json`, {
       signal: controller.signal,
       ...(reload > 0 ? { cache: "reload" } : {}),
     })
@@ -249,7 +250,11 @@ export function App() {
 
   return (
     <>
-      <Header packageCount={entries.length} refreshedDate={date} isAboutPage={isAboutPage} />
+      <Header
+        packageCount={entries.length}
+        refreshedDate={date}
+        page={isAboutPage ? "about" : "search"}
+      />
       {isAboutPage ? (
         <About
           checksState={checksState}

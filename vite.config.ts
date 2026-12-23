@@ -1,11 +1,20 @@
-import { defineConfig } from "vite-plus"
+import { defineConfig, runnerImport, type Plugin } from "vite-plus"
 import react from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 import { publishedCatalog } from "./scripts/catalog-import.ts"
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { join, relative } from "node:path"
+import { readPackageDetails } from "./scripts/package-details.ts"
+import { catalogSchema } from "./src/catalog.ts"
+import { checksSchema } from "./src/checks.ts"
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { dirname, join, relative } from "node:path"
 
-const siteUrl = "https://elispore.conao3.com/"
+// Two sites are built from this repository. `ELISPORE_SITE=tools` selects the
+// one below s.conao3.com, which also has a page for each notable package.
+const productionUrl = "https://elispore.conao3.com/"
+const toolsOrigin = "https://s.conao3.com"
+const toolsBase = "/tools/elispore/"
+const tools = process.env.ELISPORE_SITE === "tools"
+const siteUrl = tools ? toolsOrigin + toolsBase : productionUrl
 const aboutUrl = new URL("about/", siteUrl).href
 const aboutTitle = "About | Elispore"
 const aboutDescription =
@@ -138,10 +147,134 @@ function isCatalogInputPath(root: string, filePath: string): boolean {
   )
 }
 
+function packagePages(): Plugin {
+  const id = "virtual:package-pages"
+  return {
+    name: "elispore-package-pages",
+    resolveId: (source) => (source === id ? `\0${id}` : undefined),
+    load(resolved) {
+      if (resolved !== `\0${id}`) return undefined
+      const names = tools ? readPackageDetails(process.cwd()).map(({ name }) => name) : []
+      return `export const packagePages = ${JSON.stringify(names)}`
+    },
+  }
+}
+
+/** Replace the files that describe the other site and write the static pages. */
+function toolsSite(): Plugin {
+  let root = ""
+  let outDir = ""
+  let scripts: string[] = []
+  let styles: string[] = []
+  return {
+    name: "elispore-tools-site",
+    apply: "build",
+    configResolved(config) {
+      root = config.root
+      outDir = join(root, config.build.outDir)
+    },
+    transformIndexHtml: (html) => html.replaceAll(productionUrl, siteUrl),
+    writeBundle(_, bundle) {
+      const files = Object.values(bundle)
+      const entry = files.find((file) => file.type === "chunk" && file.name === "package")
+      const main = files.find((file) => file.type === "chunk" && file.name === "index")
+      if (entry?.type !== "chunk" || main?.type !== "chunk") throw new Error("Missing page entry")
+      scripts = [toolsBase + entry.fileName]
+      styles = [
+        ...(main.viteMetadata?.importedCss ?? []),
+        ...(entry.viteMetadata?.importedCss ?? []),
+      ].map((name) => toolsBase + name)
+    },
+    closeBundle: {
+      order: "post",
+      sequential: true,
+      async handler() {
+        const { module } = await runnerImport<typeof import("./src/prerender.tsx")>(
+          "/src/prerender.tsx",
+          {
+            root,
+            base: toolsBase,
+            configFile: false,
+            mode: "production",
+            logLevel: "error",
+            plugins: [react(), packagePages()],
+          },
+        )
+        const read = (path: string) => readFileSync(join(outDir, path), "utf8")
+        const site = module.renderSite({
+          origin: toolsOrigin,
+          index: read("index.html"),
+          about: read("about/index.html"),
+          scripts,
+          styles,
+          catalog: catalogSchema.parse(JSON.parse(read("catalog.json"))),
+          checks: checksSchema.parse(JSON.parse(read("checks.json"))),
+          details: readPackageDetails(root),
+        })
+        for (const [file, text] of site) {
+          mkdirSync(dirname(join(outDir, file)), { recursive: true })
+          writeFileSync(join(outDir, file), text)
+        }
+        cpSync(join(root, "tools-site"), outDir, { recursive: true })
+        // Only the robots.txt at the root of a host has an effect.
+        rmSync(join(outDir, "robots.txt"))
+        writeFileSync(
+          join(outDir, "_headers"),
+          read("_headers")
+            .replaceAll(productionUrl, siteUrl)
+            .replaceAll(/^\//gm, toolsBase)
+            .concat(
+              ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "icon.jpg"]
+                .map(
+                  (file) =>
+                    `${toolsBase}${file}\n  Cache-Control: public, max-age=86400, stale-while-revalidate=604800\n`,
+                )
+                .join(""),
+              ["sitemap.xml", "sitemap-core.xml", "sitemap-packages-1.xml"]
+                .map(
+                  (file) => `${toolsBase}${file}\n  Content-Type: application/xml; charset=utf-8\n`,
+                )
+                .join(""),
+              `${toolsBase}llms.txt\n  Content-Type: text/plain; charset=utf-8\n`,
+            ),
+        )
+        writeFileSync(
+          join(outDir, "404.html"),
+          read("404.html")
+            .replaceAll('href="/', `href="${toolsBase}`)
+            .replace(
+              /(\s*)<a href="[^"]*about\/">/,
+              (about, space) => `${space}<a href="${toolsBase}packages/">Packages</a>${about}`,
+            ),
+        )
+        writeFileSync(
+          join(outDir, "llms.txt"),
+          read("llms.txt")
+            .replaceAll(productionUrl, siteUrl)
+            .replace(
+              "\n## Data endpoints",
+              () =>
+                `- [Package pages](${siteUrl}packages/): Setup code, commands, user options and check results for widely used packages, one page each.\n\n## Data endpoints`,
+            ),
+        )
+      },
+    },
+  }
+}
+
 export default defineConfig({
+  ...(tools && {
+    base: toolsBase,
+    build: {
+      outDir: "dist-tools",
+      rolldownOptions: { input: { index: "index.html", package: "src/package-copy.ts" } },
+    },
+  }),
   plugins: [
     react(),
     tailwindcss(),
+    packagePages(),
+    ...(tools ? [toolsSite()] : []),
     {
       name: "elispore-about-page",
       writeBundle(options) {
@@ -198,6 +331,7 @@ export default defineConfig({
     ignorePatterns: [
       ".direnv/**",
       "dist/**",
+      "dist-tools/**",
       ".claude-dev/**",
       "checker/target/**",
       "public/checks.json",

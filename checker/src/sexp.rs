@@ -3,7 +3,8 @@ use anyhow::{bail, Context, Result};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Sexp {
     Atom(String),
-    Text,
+    /// The source text of a string literal, or empty for a character literal.
+    Text(String),
     List(Vec<Sexp>),
     Vector(Vec<Sexp>),
     Quote(Box<Sexp>),
@@ -19,6 +20,12 @@ impl Sexp {
     pub fn list(&self) -> Option<&[Self]> {
         match self {
             Self::List(xs) => Some(xs),
+            _ => None,
+        }
+    }
+    pub fn text(&self) -> Option<&str> {
+        match self {
+            Self::Text(s) => Some(s),
             _ => None,
         }
     }
@@ -110,21 +117,23 @@ impl Parser<'_> {
                 self.form(depth + 1)
             }
             Some('"') => {
+                let mut text = String::new();
                 loop {
                     match self.chars.next() {
                         Some('\\') => {
-                            self.chars.next();
+                            text.push('\\');
+                            text.extend(self.chars.next());
                         }
                         Some('"') => break,
                         None => bail!("unterminated string"),
-                        _ => {}
+                        Some(c) => text.push(c),
                     }
                 }
-                Ok(Sexp::Text)
+                Ok(Sexp::Text(text))
             }
             Some('?') => {
                 crate::syntax::consume_char_literal(&mut self.chars);
-                Ok(Sexp::Text)
+                Ok(Sexp::Text(String::new()))
             }
             Some('#') if self.chars.peek() == Some(&'\'') => {
                 self.chars.next();

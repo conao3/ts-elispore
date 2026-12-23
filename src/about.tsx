@@ -2,6 +2,7 @@ import { useEffect } from "react"
 import { Button, Link } from "react-aria-components"
 import type { ChecksState } from "./checks"
 import { InlineCode } from "./inline-code"
+import { base } from "./site"
 
 export function About({
   checksState,
@@ -17,7 +18,7 @@ export function About({
   }, [checks])
   return (
     <main className="about-page">
-      <Link href="/" className="back-link">
+      <Link href={base} className="back-link">
         ← Search packages
       </Link>
       <h1>Add recipe</h1>

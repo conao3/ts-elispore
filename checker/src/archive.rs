@@ -108,11 +108,22 @@ fn github_default(path: &str) -> bool {
     parts.len() == 2 || (parts.len() == 3 && parts[1] == "lisp")
 }
 
-pub fn unpack(package: &Package, bytes: &[u8]) -> Result<PackageFacts> {
+/// The files of a package that the checks read.
+pub struct Files {
+    /// The package name, or the main library's name for a GitHub repository.
+    pub name: String,
+    /// Path and text of each Emacs Lisp library, sorted by path.
+    pub libraries: Vec<(String, String)>,
+    pkg_file: Option<String>,
+    has_license_file: bool,
+    repo_clean: bool,
+    packaged_docs: bool,
+}
+
+pub fn files(package: &Package, bytes: &[u8]) -> Result<Files> {
     if bytes.len() > MAX_BYTES {
         bail!("download exceeds size limit");
     }
-    let source = package.key.split('/').next().unwrap_or_default().to_owned();
     let mut contents = Vec::new();
     let mut pkg_file = None;
     let mut has_license_file = false;
@@ -221,13 +232,33 @@ pub fn unpack(package: &Package, bytes: &[u8]) -> Result<PackageFacts> {
         }
         bail!("no checkable .el files");
     }
-    let main_requires = contents
+    Ok(Files {
+        name,
+        libraries: contents,
+        pkg_file,
+        has_license_file,
+        repo_clean,
+        packaged_docs,
+    })
+}
+
+pub fn unpack(package: &Package, bytes: &[u8]) -> Result<PackageFacts> {
+    let source = package.key.split('/').next().unwrap_or_default().to_owned();
+    let Files {
+        name,
+        libraries,
+        pkg_file,
+        has_license_file,
+        repo_clean,
+        packaged_docs,
+    } = files(package, bytes)?;
+    let main_requires = libraries
         .iter()
         .find(|(path, _)| path.rsplit('/').next() == Some(&format!("{name}.el")))
         .map(|(_, text)| scanner::requirements(text))
         .or_else(|| pkg_file.as_deref().map(scanner::pkg_requirements))
         .unwrap_or_default();
-    let files = contents
+    let files = libraries
         .iter()
         .map(|(path, text)| scanner::scan(path, text, &name))
         .collect::<Result<Vec<_>>>()?;

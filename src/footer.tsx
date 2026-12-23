@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { ArrowUpRight, BookOpen, Briefcase, GitPullRequest, LayoutGrid } from "lucide-react"
 import { Link } from "react-aria-components"
+import { base } from "./site"
 
 export function Github({ size = 16 }: { size?: number }) {
   return (
@@ -71,7 +72,7 @@ export function Footer() {
             <div className="footer-profile">
               <img
                 className="footer-avatar"
-                src="/icon.jpg"
+                src={`${base}icon.jpg`}
                 alt="conao3"
                 width={40}
                 height={40}
@@ -117,7 +118,7 @@ export function Footer() {
             </section>
             <ul className="footer-sources">
               <li>
-                <Link href="/about/">About &amp; rules</Link>
+                <Link href={`${base}about/`}>About &amp; rules</Link>
               </li>
               <li>
                 <Link href="https://github.com/conao3/ts-elispore" target="_blank" rel="noopener">

@@ -128,7 +128,7 @@ export function parseMelpa(recipes: unknown, archive: unknown): ArchiveRecord[] 
   return out
 }
 
-function readData(input: string) {
+export function readData(input: string) {
   const expression = /\s+|;[^\r\n]*|[()[\]]|"(?:\\[\s\S]|[^"\\])*"|[^\s()[\]";]+/gy
   let offset = 0
   function next() {
@@ -238,7 +238,7 @@ async function delay(ms: number) {
   await new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-async function get(url: string, baseDelayMs = process.env.VITEST ? 5 : 500) {
+export async function get(url: string, baseDelayMs = process.env.VITEST ? 5 : 500) {
   for (let attempt = 0; attempt <= MAX_FETCH_RETRIES; attempt++) {
     let response: Response
     try {

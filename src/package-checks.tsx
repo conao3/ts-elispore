@@ -3,6 +3,7 @@ import { Button, Disclosure, DisclosurePanel, Link } from "react-aria-components
 import { sourceLabels } from "./catalog"
 import type { Checks, PackageCheck } from "./checks"
 import { InlineCode } from "./inline-code"
+import { base } from "./site"
 
 type Rule = Checks["rules"][number]
 type Status = "pass" | "fail" | "skip" | "found" | "clear"
@@ -49,7 +50,7 @@ function RuleRows({ rules, packages }: { rules: Rule[]; packages: PackageCheck[]
   return rules.map((rule) => (
     <tr key={rule.id}>
       <th scope="row">
-        <Link href={`/about/#rule-${rule.id}`}>
+        <Link href={`${base}about/#rule-${rule.id}`}>
           <InlineCode text={rule.title} />
         </Link>
         {rule.description && (
@@ -116,7 +117,7 @@ export function PackageChecks({ packages, report }: { packages: PackageCheck[]; 
         <h3>Package checks</h3>
         <p className="checks-date">
           Run <time dateTime={report.generatedAt}>{report.generatedAt.slice(0, 10)}</time> /{" "}
-          <Link href="/about/#package-checks-about">About the rules</Link>
+          <Link href={`${base}about/#package-checks-about`}>About the rules</Link>
         </p>
       </div>
       <ul className="checked-packages">
