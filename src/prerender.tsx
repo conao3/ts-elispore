@@ -105,11 +105,6 @@ function breadcrumb(items: [string, string][]) {
   }
 }
 
-function clip(text: string, limit: number): string {
-  if (text.length <= limit) return text
-  return `${text.slice(0, limit - 1).replace(/[\s,.;:]+\S*$/, "")}…`
-}
-
 function sitemap(urls: { url: string; date?: string }[]): string {
   const items = urls.map(
     ({ url, date }) =>
@@ -139,7 +134,7 @@ export function renderSite(input: SiteInput): Map<string, string> {
         document(input, {
           path: packagePath(details.name),
           title: `${details.name}: Emacs package details and setup | Elispore`,
-          description: clip(replaceSymbols(packageDescription(page)), 160),
+          description: packageDescription(page),
           graph: [
             {
               "@type": "SoftwareSourceCode",
@@ -172,8 +167,8 @@ export function renderSite(input: SiteInput): Map<string, string> {
     replaceSymbols(
       document(input, {
         path: `${base}packages/`,
-        title: "Emacs packages: commands, options and setup | Elispore",
-        description: `Setup code, commands, user options and package checks for ${pages.length.toLocaleString("en")} widely used Emacs packages from MELPA, GNU ELPA and NonGNU ELPA.`,
+        title: "Emacs packages: commands, options, and setup | Elispore",
+        description: `Setup code, commands, user options, and package checks for ${pages.length.toLocaleString("en")} widely used Emacs packages from MELPA, GNU ELPA, and NonGNU ELPA.`,
         graph: [
           { "@type": "CollectionPage", name: "Emacs packages", url: `${home}packages/` },
           breadcrumb([

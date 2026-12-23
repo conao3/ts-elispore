@@ -17,8 +17,9 @@ const tools = process.env.ELISPORE_SITE === "tools"
 const siteUrl = tools ? toolsOrigin + toolsBase : productionUrl
 const aboutUrl = new URL("about/", siteUrl).href
 const aboutTitle = "About | Elispore"
-const aboutDescription =
-  "How Elispore collects Emacs packages from GitHub and runs Lean-defined package checks based on MELPA, GNU ELPA, and Emacs Lisp conventions."
+const aboutDescription = tools
+  ? "How Elispore collects Emacs packages from MELPA, GNU ELPA, NonGNU ELPA, and GitHub, and which package checks it runs."
+  : "How Elispore collects Emacs packages from GitHub and runs Lean-defined package checks based on MELPA, GNU ELPA, and Emacs Lisp conventions."
 const aboutOpenGraph: Record<string, string> = {
   title: aboutTitle,
   type: "article",
@@ -173,7 +174,10 @@ function toolsSite(): Plugin {
       root = config.root
       outDir = join(root, config.build.outDir)
     },
-    transformIndexHtml: (html) => html.replaceAll(productionUrl, siteUrl),
+    transformIndexHtml: (html) =>
+      html
+        .replaceAll(productionUrl, siteUrl)
+        .replaceAll("Elispore | Emacs packages on GitHub", "Emacs package search | Elispore"),
     writeBundle(_, bundle) {
       const files = Object.values(bundle)
       const entry = files.find((file) => file.type === "chunk" && file.name === "package")
@@ -254,7 +258,7 @@ function toolsSite(): Plugin {
             .replace(
               "\n## Data endpoints",
               () =>
-                `- [Package pages](${siteUrl}packages/): Setup code, commands, user options and check results for widely used packages, one page each.\n\n## Data endpoints`,
+                `- [Package pages](${siteUrl}packages/): Setup code, commands, user options, and check results, with one page for each widely used package.\n\n## Data endpoints`,
             ),
         )
       },

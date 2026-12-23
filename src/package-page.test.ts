@@ -1,0 +1,64 @@
+import { expect, test } from "vite-plus/test"
+import { packageDescription, type PackagePageData, packageSummary } from "./package-page"
+
+const page = (name: string, summary: string, commands = 0): PackagePageData => ({
+  details: {
+    name,
+    source: "melpa",
+    version: "1",
+    commentary: [],
+    commentaryWords: 0,
+    commands: Array.from({ length: commands }, (_, i): [string, string] => [`c${i}`, ""]),
+    options: [],
+    requires: [],
+    dependentCount: 0,
+    dependents: [],
+    keywords: [],
+  },
+  entry: {
+    id: 1,
+    name: `o/${name}`,
+    description: "",
+    url: `https://github.com/o/${name}`,
+    topics: [],
+    license: null,
+    language: null,
+    archives: [{ name, source: "melpa", version: "1", summary }],
+  },
+  checks: { version: 1, generatedAt: "2026-12-24T00:00:00Z", rules: [], results: {} },
+})
+
+test("ends the summary with one punctuation mark", () => {
+  expect(packageDescription(page("a", "Select windows.", 1))).toBe(
+    "Select windows. Install a in Emacs with leaf or use-package, and see its 1 command.",
+  )
+  expect(packageDescription(page("a", "ASCII boxes unlimited!"))).toMatch(
+    /^ASCII boxes unlimited! /,
+  )
+  expect(packageDescription(page("a", "Fully awesome.."))).toMatch(/^Fully awesome\.\. Install/)
+  expect(packageDescription(page("a", ""))).toMatch(/^Install a /)
+})
+
+test("removes extra spaces and symbol quotes", () => {
+  expect(packageSummary(page("a", "Isearch with an overview.  Oh, man!"))).toBe(
+    "Isearch with an overview. Oh, man!",
+  )
+  expect(packageDescription(page("a", "Zap to char using `avy'"))).toMatch(
+    /^Zap to char using avy\. /,
+  )
+})
+
+test("shortens the summary instead of the setup sentence", () => {
+  const long = packageDescription(page("a", "word ".repeat(40), 3))
+  expect(long.length).toBeLessThanOrEqual(160)
+  expect(long).toMatch(/word… Install a in Emacs with leaf or use-package\.$/)
+  // The counts go first.
+  const medium = packageDescription(page("a", "word ".repeat(20), 3))
+  expect(medium).toMatch(/word\. Install a in Emacs with leaf or use-package\.$/)
+})
+
+test("does not install a package with its own macro", () => {
+  expect(packageDescription(page("leaf", "Macro"))).toBe(
+    "Macro. Install leaf in Emacs with use-package.",
+  )
+})

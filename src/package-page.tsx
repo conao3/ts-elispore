@@ -11,6 +11,15 @@ import { installationExample } from "./snippet"
 
 const visibleSymbols = 12
 const symbolLimit = 150
+const descriptionLimit = 160
+
+/** Packages with a page that Emacs 31 includes (`package--builtins`). */
+const builtIn = new Set(
+  [
+    "bind-key cl-lib compat csharp-mode editorconfig eglot eldoc faceup flymake let-alist",
+    "lua-mode map nadvice org peg project transient use-package which-key",
+  ].flatMap((names) => names.split(" ")),
+)
 
 export type PackagePageData = { details: PackageDetails; entry: Entry; checks: Checks }
 
@@ -22,7 +31,19 @@ export function packageSummary({ details, entry }: PackagePageData): string {
   const own = entry.archives?.find(
     (pkg) => pkg.source === details.source && pkg.name === details.name,
   )
-  return (own?.summary || entry.description).trim().replace(/\.$/, "")
+  return (own?.summary || entry.description)
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/(?<!\.)\.$/, "")
+}
+
+/** A package cannot install itself with its own macro. */
+const setupFormats = (name: string) =>
+  (["leaf", "use-package"] as const).filter((format) => format !== name)
+
+function clip(text: string, limit: number): string {
+  if (text.length <= limit) return text
+  return `${text.slice(0, limit - 1).replace(/[\s,.;:]+\S*$/, "")}…`
 }
 
 export function packageDescription(data: PackagePageData): string {
@@ -31,12 +52,17 @@ export function packageDescription(data: PackagePageData): string {
     commands.length && plural(commands.length, "command"),
     options.length && plural(options.length, "user option"),
   ].filter(Boolean)
-  const summary = packageSummary(data)
-  const setup = `Install ${name} in Emacs with leaf or use-package`
-  return [
-    ...(summary ? [`${summary}.`] : []),
+  const plain = packageSummary(data).replace(quotedSymbol, (quoted) => quoted.slice(1, -1))
+  const summary = !plain || /[.!?]$/.test(plain) ? plain : `${plain}.`
+  const setup = `Install ${name} in Emacs with ${setupFormats(name).join(" or ")}`
+  const full = [
+    summary,
     contents.length ? `${setup}, and see its ${contents.join(" and ")}.` : `${setup}.`,
-  ].join(" ")
+  ]
+    .filter(Boolean)
+    .join(" ")
+  if (full.length <= descriptionLimit) return full
+  return `${clip(summary, descriptionLimit - setup.length - 2)} ${setup}.`
 }
 
 function githubUrl(entry: Entry): string | undefined {
@@ -44,9 +70,11 @@ function githubUrl(entry: Entry): string | undefined {
 }
 
 /** Documentation strings quote symbols as `name' or ‘name’. */
+const quotedSymbol = /([`‘][^`'‘’\s]+['’])/g
+
 export function DocText({ text }: { text: string }) {
   return text
-    .split(/([`‘][^`'‘’\s]+['’])/)
+    .split(quotedSymbol)
     .map((part, index) =>
       index % 2 ? (
         <code key={index}>{part.slice(1, -1)}</code>
@@ -100,8 +128,8 @@ function Symbols({
       )}
       {items.length > symbolLimit && (
         <p className="note">
-          This page lists the first {symbolLimit}. In Emacs, use <kbd>M-x apropos</kbd> to see all
-          of them.
+          This page lists the first {symbolLimit}. To find the others, load the package and run{" "}
+          <kbd>M-x apropos</kbd> in Emacs.
         </p>
       )}
     </section>
@@ -126,20 +154,20 @@ function Install({ details, entry }: PackagePageData) {
   const filters = [{ raw: "", key: "package", value: name.toLowerCase(), exclude: false }]
   const example = (format: "leaf" | "use-package") =>
     installationExample(entry, format, filters, "vc").code
-  const leaf = example("leaf")
-  const usePackage = example("use-package")
+  const examples = setupFormats(name).flatMap((format) => {
+    const code = example(format)
+    return code ? [{ format, code }] : []
+  })
   const symbol = /^[+-]?\.?\d/.test(name) ? `\\${name}` : name
   return (
     <section>
       <h2>Install {name}</h2>
-      {leaf && usePackage && (
-        <>
-          <h3>From Git with leaf</h3>
-          <Code>{leaf}</Code>
-          <h3>From Git with use-package</h3>
-          <Code>{usePackage}</Code>
-        </>
-      )}
+      {examples.map(({ format, code }) => (
+        <Fragment key={format}>
+          <h3>From Git with {format}</h3>
+          <Code>{code}</Code>
+        </Fragment>
+      ))}
       <h3>From {sourceLabels[source]}</h3>
       <Code>{`(use-package ${symbol}\n  :ensure t)`}</Code>
       <p className="note">
@@ -151,13 +179,19 @@ function Install({ details, entry }: PackagePageData) {
         ) : (
           <>Emacs enables this archive by default. </>
         )}
-        {leaf && (
+        {examples.length > 0 && (
           <>
             <code>:vc</code> needs Emacs 30 or later with use-package, and Emacs 29 or later with
             leaf.
           </>
         )}
       </p>
+      {builtIn.has(name) && (
+        <p className="note">
+          Emacs 31 includes {name}, and this code keeps the built-in version. To install the{" "}
+          {sourceLabels[source]} version, run <kbd>C-u M-x package-install</kbd>.
+        </p>
+      )}
     </section>
   )
 }
@@ -190,11 +224,11 @@ function Checks({ details, checks }: PackagePageData) {
   return (
     <section>
       <h2>
-        Package checks: {score.passed} of {score.total} pass
+        Package checks: {score.passed} of {score.total} passed
       </h2>
       {failing.length > 0 && (
         <>
-          <p>Not passing:</p>
+          <p>Failed checks:</p>
           <ul>
             {failing.map((rule) => (
               <li key={rule.id}>
@@ -209,8 +243,9 @@ function Checks({ details, checks }: PackagePageData) {
       <p className="note">
         Checked {sourceLabels[details.source]} version {result.version} against packaging rules from
         MELPA and the Emacs Lisp manual.
-        {advice.length > 0 && ` melpazoid also reports ${plural(advice.length, "suggestion")}.`} The
-        checks look at conventions, not at how well the package works.
+        {advice.length > 0 &&
+          ` The style checks from melpazoid add ${plural(advice.length, "suggestion")}.`}{" "}
+        The checks look at conventions, not at how well the package works.
       </p>
     </section>
   )
@@ -355,10 +390,9 @@ export function PackageIndex({ pages }: { pages: PackagePageData[] }) {
     <Shell breadcrumb={<Breadcrumb />}>
       <h1>Emacs packages with commands and options</h1>
       <p>
-        {pages.length.toLocaleString("en")} widely used packages from MELPA, GNU ELPA and NonGNU
-        ELPA. Each page has setup code for leaf and use-package, the commands and user options, and
-        the package check results. To look through every package, use the{" "}
-        <a href={base}>package search</a>.
+        {pages.length.toLocaleString("en")} widely used packages from MELPA, GNU ELPA, and NonGNU
+        ELPA. Each page has setup code, commands, user options, and package check results. To find
+        other packages, use the <a href={base}>package search</a>.
       </p>
       {[...groups].map(([letter, group]) => (
         <section key={letter}>
@@ -397,7 +431,7 @@ export function SearchPlaceholder({
         <main>
           <h1>Search Emacs packages</h1>
           <p>
-            Find packages across MELPA, GNU ELPA, NonGNU ELPA and GitHub, compare package check
+            Find packages across MELPA, GNU ELPA, NonGNU ELPA, and GitHub, compare package check
             results, and copy setup code for leaf or use-package.
           </p>
           <h2>Popular packages</h2>
