@@ -1,6 +1,11 @@
 name: Deploy tools site
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
 permissions:
   contents: write
 concurrency:
@@ -14,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ inputs.ref || github.ref }}
           fetch-depth: 0
       - uses: cachix/install-nix-action@v32.1.1
       - run: nix develop --command pnpm install --frozen-lockfile

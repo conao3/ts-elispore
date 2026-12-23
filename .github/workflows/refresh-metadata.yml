@@ -69,6 +69,6 @@ jobs:
     if: needs.refresh.outputs.pushed == 'true'
     permissions:
       contents: write
-    uses: ./.github/workflows/deploy.yml
+    uses: ./.github/workflows/deploy-tools.yml
     with:
       ref: ${{ needs.refresh.outputs.sha }}

@@ -104,8 +104,9 @@ Search uses 100 results per page and excludes forks. IDs are deduplicated; batch
 
 The `Refresh metadata` workflow refreshes discovery and the three official archives daily, validates
 and builds the site, and commits both snapshots to `master`. When it pushes a commit, the same run
-calls the `Deploy` workflow on that commit, so the refreshed data reaches `elispore.conao3.com`
-without a separate step; a run that changes no data deploys nothing. Archive refresh needs no credentials:
+calls the `Deploy tools site` workflow on that commit, so the refreshed data reaches
+`https://s.conao3.com/tools/elispore/` without a separate step; a run that changes no data deploys
+nothing. Archive refresh needs no credentials:
 it reads MELPA's public recipes and release JSON and GNU ELPA and NonGNU ELPA's `archive-contents`.
 Only GitHub discovery uses GitHub CLI credentials.
 
@@ -177,21 +178,21 @@ errors stop the run at the named recipe with a nonzero exit code.
 
 ## Deployment
 
-Cloudflare Worker `elispore`, custom domain `elispore.conao3.com`, personal account `31d70a83a3750c0fd66140fe200f2f29`. Configuration is in `wrangler.jsonc`. Static assets are built into `dist/`, and Workers' static asset serving supplies the site and HTTP security headers.
+The tools site at `https://s.conao3.com/tools/elispore/` is served by Cloudflare Worker `elispore-tools` in `wrangler.tools.jsonc` on personal account `31d70a83a3750c0fd66140fe200f2f29`. `pnpm run build:tools` builds it into `dist-tools/`: the same search plus a static page for each package that is both widely used and documented in its source.
 
-The `Deploy` workflow (`.github/workflows/deploy.yml`) runs in the GitHub environment `production`, which allows only `master`. It checks, builds, and pushes the target commit to the `deploy` branch; Cloudflare Workers Builds monitors the `deploy` branch (`pnpm run build` and `npx wrangler deploy`, preview builds disabled) without storing Cloudflare API tokens in GitHub Secrets. The `Refresh metadata` workflow calls it after each run that commits refreshed data; to deploy other changes on `master`, start it manually:
+The `Deploy tools site` workflow (`.github/workflows/deploy-tools.yml`) runs in the GitHub environment `production`, which allows only `master`. It checks, builds and pushes the target commit to the `deploy-tools` branch; Cloudflare Workers Builds watches it with root directory `/`, build command `pnpm run build:tools` and deploy command `npx wrangler deploy -c wrangler.tools.jsonc` without storing Cloudflare API tokens in GitHub Secrets. The `Refresh metadata` workflow calls it after each run that commits refreshed data; to deploy other changes on `master`, start it manually:
+
+```sh
+gh workflow run deploy-tools.yml -R conao3/ts-elispore --ref master
+```
+
+`pnpm run details` refreshes the package texts in `examples/package-details.jsonl.gz`. It downloads about 1,300 packages and takes about a minute.
+
+Cloudflare Worker `elispore` serves `elispore.conao3.com` from `redirect/wrangler.jsonc`. `redirect/public/_redirects` returns permanent 301 redirects to `https://s.conao3.com/tools/elispore/` while preserving the path and query string. Workers Builds watches the `deploy` branch with root directory `/redirect`, empty build command and deploy command `npx wrangler deploy`; the `Deploy` workflow (`.github/workflows/deploy.yml`) pushes the target commit to that branch.
 
 ```sh
 gh workflow run deploy.yml -R conao3/ts-elispore --ref master
 ```
-
-### The site below s.conao3.com
-
-`pnpm run build:tools` builds a second site for `https://s.conao3.com/tools/elispore/` into `dist-tools/`: the same search plus a static page for each package that is both widely used and documented in its source. The Worker `elispore-tools` in `wrangler.tools.jsonc` serves it. The manual `Deploy tools site` workflow checks, builds and pushes `master` to the `deploy-tools` branch, which Workers Builds must watch with the build command `pnpm run build:tools` and the deploy command `npx wrangler deploy -c wrangler.tools.jsonc`.
-
-`pnpm run details` refreshes the package texts in `examples/package-details.jsonl.gz`. It downloads about 1,300 packages and takes about a minute.
-
-After the new address is live, deploying `redirect/wrangler.jsonc` replaces `elispore.conao3.com` with permanent redirects that keep the path and the query. The daily refresh deploys the root `wrangler.jsonc` to the same Worker, so disconnect its Workers Builds first.
 
 ### Local deployment
 
