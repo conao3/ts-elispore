@@ -21,9 +21,9 @@ export function About({
       <Link href={base} className="back-link">
         ← Search packages
       </Link>
-      <h1>Add recipe</h1>
+      <h1>About Elispore</h1>
       <section aria-labelledby="how-to-add">
-        <h2 id="how-to-add">How to add a package</h2>
+        <h2 id="how-to-add">Add a package</h2>
         <p>
           No MELPA recipe is required for GitHub discovery. Elispore currently has no recipe
           submission form.

@@ -1,9 +1,8 @@
 import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { expect, test, vi } from "vite-plus/test"
+import { expect, test } from "vite-plus/test"
 import { convertShard, githubRepository, parseRecipe } from "../scripts/melpa"
-import { entrySchema } from "./catalog"
 
 test("reads MELPA recipe data without evaluating it or expanding file specs", () => {
   const files = '(:defaults "src/*.el" ("doc" "manual.texi") (:exclude "src/test;case.el"))'
@@ -58,53 +57,32 @@ test("recognizes GitHub Git URLs and skips sources outside the catalog schema", 
   }
 })
 
-test("writes distinct recipe files for disjoint shards using actual GitHub entry fields", () => {
+test("writes distinct recipe files for disjoint shards", () => {
   const root = mkdtempSync(join(tmpdir(), "elispore-melpa-"))
   try {
     const input = join(root, "recipes")
     const output = join(root, "output")
     mkdirSync(input)
-    writeFileSync(join(input, "c"), '(c :fetcher github :repo "owner/project")')
+    writeFileSync(join(input, "c"), '(c :fetcher github :repo "owner/project" :files ("c.el"))')
     writeFileSync(join(input, "b"), '(b :fetcher gitlab :repo "owner/project")')
     writeFileSync(join(input, "a"), '(a :fetcher github :repo "Owner/project" :branch "a")')
-    const lookup = vi.fn(() => ({
-      id: 123,
-      full_name: "Owner/Project",
-      description: null,
-      html_url: "https://github.com/Owner/Project",
-      stargazers_count: 17,
-      pushed_at: "2026-03-04T05:06:07Z",
-      archived: true,
-      fork: false,
-      topics: ["emacs"],
-      license: { spdx_id: "GPL-3.0" },
-      language: "Emacs Lisp",
-      owner: { type: "Organization" },
-    }))
-    expect(convertShard(input, output, 0, 2, lookup)).toEqual({
+    expect(convertShard(input, output, 0, 2)).toEqual({
       converted: 1,
       skipped: ["b: unsupported source (gitlab)"],
     })
     expect(readdirSync(output)).toEqual(["a.json"])
-    expect(convertShard(input, output, 2, 3, lookup)).toEqual({ converted: 1, skipped: [] })
+    expect(convertShard(input, output, 2, 3)).toEqual({ converted: 1, skipped: [] })
     expect(readdirSync(output).toSorted()).toEqual(["a.json", "c.json"])
-    expect(lookup.mock.calls).toEqual([["Owner/project"], ["owner/project"]])
-    const a = JSON.parse(readFileSync(join(output, "a.json"), "utf8")) as unknown
-    expect(a).toMatchObject({ melpa: { name: "a", branch: "a" } })
-    expect(entrySchema.parse(a)).toEqual({
-      id: 123,
-      name: "Owner/Project",
-      description: "",
-      url: "https://github.com/Owner/Project",
-      stars: 17,
-      updated: "2026-03-04T05:06:07Z",
-      archived: true,
-      topics: ["emacs"],
-      license: "GPL-3.0",
-      language: "Emacs Lisp",
-      ownerType: "Organization",
+    expect(JSON.parse(readFileSync(join(output, "a.json"), "utf8"))).toEqual({
+      name: "a",
+      fetcher: "github",
+      repo: "Owner/project",
+      branch: "a",
     })
-    expect(() => convertShard(input, output, 2, 4, lookup)).toThrow("within [0, 3)")
+    expect(JSON.parse(readFileSync(join(output, "c.json"), "utf8"))).toMatchObject({
+      files: '("c.el")',
+    })
+    expect(() => convertShard(input, output, 2, 4)).toThrow("within [0, 3)")
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

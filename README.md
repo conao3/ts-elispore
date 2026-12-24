@@ -1,5 +1,5 @@
-<p align="center"><img src="docs/assets/banner.png" alt="elispore: find Emacs packages hosted on GitHub" width="880"></p>
-<p align="center"><strong>Find Emacs packages hosted on GitHub</strong></p>
+<p align="center"><img src="docs/assets/banner.png" alt="elispore: search Emacs packages across MELPA, GNU ELPA, NonGNU ELPA, and GitHub" width="880"></p>
+<p align="center"><strong>Search Emacs packages across MELPA, GNU ELPA, NonGNU ELPA, and GitHub</strong></p>
 <p align="center">
   <a href="https://github.com/conao3/ts-elispore/actions/workflows/ci.yml"><img src="https://github.com/conao3/ts-elispore/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/conao3/ts-elispore" alt="License: Apache-2.0"></a>
@@ -24,7 +24,7 @@ Before: manual grep across 3 archives + GitHub, plus ad-hoc byte-compile / melpa
 After:  Packages: 1; checked: 1; errors: 0 (19/19 required checks pass, instant :vc snippet)
 ```
 
-The name `elispore` combines `elisp` and `explore`. [Add recipe / Why elispore](https://elispore.conao3.com/about/) explains catalog inclusion and why the site was built.
+The name `elispore` combines `elisp` and `explore`. [About Elispore](https://elispore.conao3.com/about/) explains catalog inclusion and why the site was built.
 
 ![Package list with the search box and sidebar filters](images/search.png)
 
@@ -40,7 +40,9 @@ Search package names and repository metadata, or use qualifiers like `source:gnu
 
 Use `package:annotation` to match an exact package name, including packages that live in a differently named repository. An expanded result uses the named package for its installation example. Date and star ranges such as `pushed:2026-01-01..2026-01-31` and `stars:100..500` include both endpoints; use comparison operators only with single values.
 
-Copy the browser's URL to share the query and sort order together. Edits to the source and license checkboxes keep any exclusions you typed, such as `-source:melpa`.
+A leading hyphen excludes a qualifier, a word or a quoted phrase: `-topic:theme`, `-helm`, `-"major mode"`. A pasted GitHub repository URL such as `https://github.com/minad/vertico` works as `repo:minad/vertico`. Any other `key:value` is reported as an unsupported filter, so quote text that contains a colon.
+
+Copy the browser's URL to share the query and sort order together. The initial search, which hides archived packages and sorts by stars, has no parameters; `?q=` shows every package. Open rows and the snippet format are not part of the URL. Edits to the source and license checkboxes keep any exclusions you typed, such as `-source:melpa`.
 
 Click an owner to add a user filter, or a topic in an expanded row to add a topic filter. Select an `owner/repo` label to copy it without spaces. Rows expand in place and keep their geometry, and multiple rows can stay open for comparison.
 
@@ -71,9 +73,9 @@ nix run
 _Light theme with fictional sample data._
 
 `nix develop --command pnpm run checks` refreshes cached package checks at `/checks.json` (add `--force` to recompute all); `nix run .#checker -- --help` exposes the standalone Rust checker. The rules come from MELPA's [CONTRIBUTING.org](https://github.com/melpa/melpa/blob/master/CONTRIBUTING.org), the [Emacs Lisp conventions](https://www.gnu.org/software/emacs/manual/html_node/elisp/Tips.html) and [melpazoid](https://github.com/riscy/melpazoid), and each rule cites its sources with a quote: required rules make up the score, and melpazoid's other findings are shown as advice (see `checker/README.md`).
-The `Refresh metadata` workflow (`.github/workflows/refresh-metadata.yml`) updates checks for new and changed packages every Monday at 07:43 UTC and on manual dispatch with `checks: update`/`all`; the daily catalog refresh leaves them alone.
+The `Refresh metadata` workflow (`.github/workflows/refresh-metadata.yml`) updates checks for new and changed packages every Monday at 07:43 UTC and on manual dispatch with `checks: update`/`all`; the daily catalog refresh leaves them alone. The same runs check every quote against its pinned source with `make verify-sources`.
 
-Browser validation uses `nix develop .#browser --command node test/browser.mjs` on Linux. It creates an isolated Chromium profile and checks the built `dist/` files. Screenshots go to the ignored `.claude-dev/scratch/`.
+`docs/feature-map.md` lists the features with their state and the tests that cover them. Browser validation uses `nix develop .#browser --command node test/browser.mjs` on Linux. It creates an isolated Chromium profile and checks the built `dist/` files. Screenshots go to the ignored `.claude-dev/scratch/`.
 
 ### UI
 
@@ -100,18 +102,23 @@ Keep copy sparse; avoid promotional heroes, eyebrow labels and routine active-st
 - up to 100 repositories each tagged `emacs-packages`, `emacs-theme`, `emacs-mode`, `org-mode` or `melpa`
 - every conao3 repository tagged `emacs-package`, regardless of stars
 
-Search uses 100 results per page and excludes forks. IDs are deduplicated; batched GraphQL tree checks require an `.el` file at the root or directly inside `lisp/`. Exclusions remove flagged forks, `mirror`/`style-guide`/`styleguide` topics, common configuration distributions, `awesome-*` lists and repositories named `emacs` or `remacs`. This is a bounded discovery heuristic, not an installation guarantee; upstream documentation determines compatibility.
+Search uses 100 results per page and excludes forks. IDs are deduplicated; batched GraphQL tree checks require an `.el` file at the root or directly inside `lisp/`. Exclusions remove flagged forks, `mirror`/`style-guide`/`styleguide` topics, common configuration distributions, `awesome-*` lists and repositories named `emacs` or `remacs`. When a repository holds a single library besides generated and test files, the catalog keeps its name as `packageName`, and installation examples use it instead of the repository name if no archive publishes the package. This is a bounded discovery heuristic, not an installation guarantee; upstream documentation determines compatibility.
 
 The `Refresh metadata` workflow refreshes discovery and the three official archives daily, validates
-and builds the site, and commits both snapshots to `master`. When it pushes a commit, the same run
+and builds the site, and commits the snapshots to `master`. When it pushes a commit, the same run
 calls the `Deploy tools site` workflow on that commit, so the refreshed data reaches
 `https://s.conao3.com/tools/elispore/` without a separate step; a run that changes no data deploys
 nothing. Archive refresh needs no credentials:
 it reads MELPA's public recipes and release JSON and GNU ELPA and NonGNU ELPA's `archive-contents`.
-Only GitHub discovery uses GitHub CLI credentials.
+Only GitHub discovery and repository metadata use GitHub CLI credentials.
 
-The development server and production build combine those snapshots with supplemental GitHub-backed
-MELPA metadata in `examples/melpa/`. The browser fetches the combined `/catalog.json`; the build writes
+`examples/github-metadata.jsonl.gz` holds the stars, activity, topics, license and language of the
+GitHub repositories that the archives name. The same command refreshes it with batched GraphQL
+requests of 50 repositories. The workflow does so every Monday and on manual dispatch with
+`checks: update`/`all`; its daily runs set `ELISPORE_GITHUB_METADATA=skip` to keep commits small.
+
+The development server and production build combine those snapshots with the verified Lisp
+directories of the recipes in `examples/melpa/`. The browser fetches the combined `/catalog.json`; the build writes
 it to `dist/catalog.json` without changing the discovery snapshot. The merge needs no network or
 GitHub credentials and can also be run directly:
 
@@ -120,7 +127,7 @@ nix develop --command node scripts/catalog-import.ts /path/to/catalog.json
 ```
 
 Each GitHub repository ID appears once. GitHub discovery supplies repository metadata when a
-repository is in both inputs. Identically named packages in multiple archives share one entry and
+repository is in both snapshots. Identically named packages in multiple archives share one entry and
 retain their source memberships and versions. The combined entry preserves associated MELPA
 recipes, and uses verified Lisp directories from `examples/melpa-lisp-dirs.json` when the recipe
 still matches the staged version.
@@ -147,9 +154,10 @@ The installation example omits the directory for root files or when it cannot id
 
 ### Converting MELPA recipes
 
-Use an authenticated GitHub CLI and pin MELPA to the same commit for every shard. The checked-in
-MELPA entries come from the revision below; this example reconverts its first 20 recipes into a
-separate directory.
+`examples/melpa/` holds the recipes whose Lisp directories were verified. The catalog uses a
+directory only while the current recipe has the same repository, branch, commit and `:files`.
+Conversion reads a MELPA checkout and needs no network. This example converts the first 20 recipes
+of the checked-in revision into a separate directory:
 
 ```sh
 git clone https://github.com/melpa/melpa.git ../melpa
@@ -159,26 +167,19 @@ nix develop --command pnpm exec vp fmt .claude-dev/scratch/melpa-sample
 ```
 
 The last two arguments are zero-based start (inclusive) and end (exclusive) indexes into the
-sorted recipe filenames, before filtering by fetcher. To split the 6,351 recipes at this
-revision, use disjoint ranges such as `[0, 250)`, `[250, 500)`, …, `[6250, 6351)`.
-Give each worker a fresh output directory or use one shared directory with disjoint ranges;
-each converted recipe writes only `<recipe-name>.json`. Watch the authenticated API rate limit if
-workers share a token. Unsupported sources are listed on stderr; malformed recipes or GitHub API
-errors stop the run at the named recipe with a nonzero exit code.
+sorted recipe filenames, before filtering by fetcher; this revision has 6,351 recipes. Each
+converted recipe writes only `<recipe-name>.json`: the package name, fetcher, upstream, optional
+branch or commit, and the original `:files` list. A missing list means MELPA defaults; explicit
+lists are not expanded or evaluated.
 
-- `github` recipes and generic `git` recipes with a GitHub remote use GitHub's repository ID,
-  canonical name, URL and other catalog metadata. GitLab, Codeberg, SourceHut, Mercurial and other
-  non-GitHub sources do not need this GitHub enrichment; the public MELPA snapshot includes them.
-- The extra `melpa` object keeps the package name, fetcher, upstream, optional branch or commit,
-  and the original `:files` list. A missing list means MELPA defaults; explicit lists are not
-  expanded or evaluated, and branch/commit selections do not change GitHub repository metadata.
-- These are optional enrichment entries. To update them, review the generated data and replace
-  the tree in `examples/melpa/` before rebuilding. The regular catalog refresh updates archive
-  membership independently of these files.
+`github` recipes and `git` recipes with a GitHub remote are converted. Other sources are listed on
+stderr, and a malformed recipe stops the run with a nonzero exit code. To update the recipes,
+review the generated data, replace the tree in `examples/melpa/` and regenerate the Lisp directory
+snapshot. The regular catalog refresh updates archive membership independently of these files.
 
 ## Deployment
 
-The tools site at `https://s.conao3.com/tools/elispore/` is served by Cloudflare Worker `elispore-tools` in `wrangler.tools.jsonc` on personal account `31d70a83a3750c0fd66140fe200f2f29`. `pnpm run build:tools` builds it into `dist-tools/`: the same search plus a static page for each package that is both widely used and documented in its source.
+The tools site at `https://s.conao3.com/tools/elispore/` is served by Cloudflare Worker `elispore-tools` in `wrangler.tools.jsonc`. `pnpm run build:tools` builds it into `dist-tools/`: the same search plus a static page for each package that is both widely used and documented in its source.
 
 The `Deploy tools site` workflow (`.github/workflows/deploy-tools.yml`) runs in the GitHub environment `production`, which allows only `master`. It checks, builds and pushes the target commit to the `deploy-tools` branch; Cloudflare Workers Builds watches it with root directory `/`, build command `pnpm run build:tools` and deploy command `npx wrangler deploy -c wrangler.tools.jsonc` without storing Cloudflare API tokens in GitHub Secrets. The `Refresh metadata` workflow calls it after each run that commits refreshed data; to deploy other changes on `master`, start it manually:
 
@@ -196,7 +197,7 @@ gh workflow run deploy.yml -R conao3/ts-elispore --ref master
 
 ### Local deployment
 
-For a local deployment, provide `CLOUDFLARE_API_TOKEN` (from 1Password “Cloudflare API token (Workers deploy, conao3@gmail.com)”) and run `nix develop --command pnpm exec wrangler deploy`. `wrangler deploy --dry-run` validates the deployment without publishing.
+For a local deployment, set `CLOUDFLARE_API_TOKEN` to a token that can deploy Workers and run `nix develop --command pnpm exec wrangler deploy`. `wrangler deploy --dry-run` validates the deployment without publishing.
 
 ## License
 

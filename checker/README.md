@@ -18,7 +18,9 @@ target/release/elispore-check --source github --github-list repos.txt --only mag
 GitHub lists contain one `owner/repo` per line (blank lines and `#` comments are
 ignored). `--only` accepts package names or full result keys and merges updated
 entries into existing cached results without dropping unselected packages.
-`--jobs` defaults to 32. `--cache` defaults to the output path. Matching
+`--jobs` defaults to 32, with at most 8 requests in flight to one host. A 429 or 503 response with
+`Retry-After` is retried after that pause, or fails if the pause is longer than two minutes. Every
+request is unauthenticated, because the checker reads public archives only. `--cache` defaults to the output path. Matching
 successful results are reused by source, package version and rule-set version;
 transient HTTP errors retry with exponential backoff and preserve any existing
 non-error cached entry, while `--max-error-rate` (default `0.05`, with
@@ -87,6 +89,9 @@ from `doc/lispref/*.texi`) at the pinned commits:
 python3 tools/verify-sources.py ../public/checks.json ../melpa ../melpazoid ../emacs
 ```
 
+`make verify-sources` in the repository root makes these checkouts in `target/sources/` and runs the
+check. The `Refresh metadata` workflow runs it every Monday.
+
 Advice rules are the checks in melpazoid's `melpazoid-check-experimentals`, and
 cite every melpazoid.el line their message comes from:
 every `melpazoid-misc` pattern in `melpazoid-check-sharp-quotes` and
@@ -116,6 +121,10 @@ Differences from melpazoid:
   it is only the fallback.
 - GitHub repositories are read with MELPA's default file set (`*.el` at the
   root and in `lisp/`, without tests and `-pkg.el`).
+- Package-Requires is read from the comment lines before `;;; Code:`, where Emacs reads it, while
+  melpazoid.py searches the whole file.
+- A dependency without a version keeps its whole name (`magit-section`); melpazoid.py splits it into
+  runs of letters.
 - Files where melpazoid's Package-Requires parser fails an assertion get no
   requirements.
 
@@ -130,8 +139,8 @@ python3 tools/compare-melpazoid.py melpazoid.json melpazoid.tsv elispore.tsv
 ```
 
 On 44 MELPA packages (301 files) the advice and `sharp-quote` findings agree
-(464 of 464), and the license, SPDX, Package-Requires and URL facts agree with
-melpazoid.py except for the two files where its parser fails.
+(464 of 464), and the license, SPDX and URL facts agree with
+melpazoid.py. Package-Requires can differ as listed above.
 
 ## Scanner
 
@@ -187,7 +196,12 @@ ways and tests the broken versions against the following theorems.
 - `check`: `checks_table`
 - `advice`: `advice_mem`
 
-Run it after changing one of these functions or its theorems. The build fails when a
+`lean/ElisporePolicy.lean` re-exports the generated module, whose name contains a hash; the audit
+imports only this module, and a Rust test checks that it names the generated one. `Audit/Axioms.lean`
+fails when a theorem of the policy depends on an axiom other than `propext`, `Classical.choice` and
+`Quot.sound`.
+
+CI runs the audit in the `proofs` job. The build fails when a
 function has no theorem, when no broken version is killed, when a broken
 version holds every theorem but changes the output, or when no input satisfies
 a theorem's hypotheses. The 64 broken versions are all killed. `rules` stays

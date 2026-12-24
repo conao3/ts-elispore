@@ -8,19 +8,28 @@ use elispore_check::{
 use futures::{stream, StreamExt};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     fs::OpenOptions,
     io::Write,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+    },
     time::Duration,
 };
+use tokio::sync::Semaphore;
 
 const MAX_RETRIES: u32 = 3;
 #[cfg(not(test))]
 const RETRY_BASE_DELAY: Duration = Duration::from_millis(500);
 #[cfg(test)]
 const RETRY_BASE_DELAY: Duration = Duration::from_millis(10);
+
+/// Requests in flight to one host, whatever `--jobs` is.
+const MAX_REQUESTS_PER_HOST: usize = 8;
+/// A server that asks for a longer pause ends the request instead.
+const MAX_RETRY_AFTER: Duration = Duration::from_secs(120);
 
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -112,6 +121,77 @@ fn is_retryable_status(status: reqwest::StatusCode) -> bool {
     status.as_u16() == 408 || status.as_u16() == 429 || status.is_server_error()
 }
 
+/// An HTTP client that shares the per-host request limit between its callers.
+struct Fetcher {
+    client: reqwest::Client,
+    hosts: Mutex<HashMap<String, Arc<Semaphore>>>,
+}
+
+impl Fetcher {
+    fn new(client: reqwest::Client) -> Self {
+        Self {
+            client,
+            hosts: Mutex::default(),
+        }
+    }
+
+    fn host(&self, url: &reqwest::Url) -> Arc<Semaphore> {
+        let host = url.host_str().unwrap_or_default().to_owned();
+        self.hosts
+            .lock()
+            .unwrap()
+            .entry(host)
+            .or_insert_with(|| Arc::new(Semaphore::new(MAX_REQUESTS_PER_HOST)))
+            .clone()
+    }
+
+    async fn head(&self, url: &str) -> Result<reqwest::header::HeaderMap> {
+        let (headers, _) = self.request(reqwest::Method::HEAD, url, false).await?;
+        Ok(headers)
+    }
+
+    async fn get(&self, url: &str) -> Result<(reqwest::header::HeaderMap, Vec<u8>)> {
+        self.request(reqwest::Method::GET, url, true).await
+    }
+
+    /// Holds the host's slot during retries, so a busy server gets fewer requests.
+    async fn request(
+        &self,
+        method: reqwest::Method,
+        url: &str,
+        need_body: bool,
+    ) -> Result<(reqwest::header::HeaderMap, Vec<u8>)> {
+        let url = reqwest::Url::parse(url)?;
+        let _slot = self.host(&url).acquire_owned().await?;
+        request_with_retry(
+            || self.client.request(method.clone(), url.clone()),
+            need_body,
+        )
+        .await
+    }
+}
+
+/// The pause a 429 or 503 response asks for, in seconds or as an HTTP date.
+fn retry_after(
+    status: reqwest::StatusCode,
+    headers: &reqwest::header::HeaderMap,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Option<Duration> {
+    if ![429, 503].contains(&status.as_u16()) {
+        return None;
+    }
+    let value = headers
+        .get(reqwest::header::RETRY_AFTER)?
+        .to_str()
+        .ok()?
+        .trim();
+    if let Ok(seconds) = value.parse() {
+        return Some(Duration::from_secs(seconds));
+    }
+    let at = chrono::DateTime::parse_from_rfc2822(value).ok()?;
+    Some((at.to_utc() - now).to_std().unwrap_or_default())
+}
+
 async fn request_with_retry<F>(
     mut build: F,
     need_body: bool,
@@ -132,8 +212,11 @@ where
             }
         };
         if is_retryable_status(response.status()) {
-            if attempt < MAX_RETRIES {
-                tokio::time::sleep(RETRY_BASE_DELAY * (1 << attempt)).await;
+            let backoff = RETRY_BASE_DELAY * (1 << attempt);
+            let pause = retry_after(response.status(), response.headers(), chrono::Utc::now())
+                .map_or(backoff, |asked| asked.max(backoff));
+            if attempt < MAX_RETRIES && pause <= MAX_RETRY_AFTER {
+                tokio::time::sleep(pause).await;
                 continue;
             }
             return Err(response.error_for_status().unwrap_err().into());
@@ -211,14 +294,14 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 
 async fn check(
-    client: &reqwest::Client,
+    client: &Fetcher,
     package: &Package,
     cached: Option<&Check>,
     force: bool,
 ) -> Result<(Check, bool)> {
     let mut version = package.version.clone();
     if package.kind == "github" {
-        let (headers, _) = request_with_retry(|| client.head(&package.url), false).await?;
+        let headers = client.head(&package.url).await?;
         version = headers
             .get(reqwest::header::ETAG)
             .context("GitHub response has no ETag")?
@@ -228,7 +311,7 @@ async fn check(
     if let Some(cached) = cached.filter(|c| !force && c.error.is_none() && c.version == version) {
         return Ok((cached.clone(), true));
     }
-    let (headers, bytes) = request_with_retry(|| client.get(&package.url), true).await?;
+    let (headers, bytes) = client.get(&package.url).await?;
     if package.kind == "github" {
         version = headers
             .get(reqwest::header::ETAG)
@@ -262,7 +345,7 @@ async fn check(
 }
 
 async fn write_details(
-    client: &reqwest::Client,
+    client: &Fetcher,
     packages: &[Package],
     jobs: u16,
     max_error_rate: f64,
@@ -270,7 +353,7 @@ async fn write_details(
 ) -> Result<()> {
     let mut pending = stream::iter(packages.iter().map(|package| async move {
         let result = async {
-            let (_, bytes) = request_with_retry(|| client.get(&package.url), true).await?;
+            let (_, bytes) = client.get(&package.url).await?;
             details::extract(package, &bytes)
         };
         (package, result.await)
@@ -295,7 +378,7 @@ async fn write_details(
 }
 
 async fn evaluate_batch(
-    client: &reqwest::Client,
+    client: &Fetcher,
     packages: &[Package],
     cached: Option<&Report>,
     options: &BatchOptions,
@@ -392,11 +475,13 @@ async fn main() -> Result<()> {
     let max_source_error_rate = args
         .max_source_error_rate
         .unwrap_or_else(|| (args.max_error_rate * 4.0).min(1.0));
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(90))
-        .connect_timeout(Duration::from_secs(20))
-        .user_agent("elispore-check/0.1")
-        .build()?;
+    let client = Fetcher::new(
+        reqwest::Client::builder()
+            .timeout(Duration::from_secs(90))
+            .connect_timeout(Duration::from_secs(20))
+            .user_agent("elispore-check/0.1")
+            .build()?,
+    );
     let cache_path = args.cache.as_ref().unwrap_or(&args.output);
     let cache: Option<Report> = if cache_path.exists() {
         Some(serde_json::from_slice(&std::fs::read(cache_path)?).context("invalid cache JSON")?)
@@ -427,7 +512,8 @@ async fn main() -> Result<()> {
             _ => bail!("unknown source: {source}"),
         };
         let url = format!("{base}/archive-contents");
-        let (_, bytes) = request_with_retry(|| client.get(&url), true)
+        let (_, bytes) = client
+            .get(&url)
             .await
             .with_context(|| format!("fetch {source} index"))?;
         packages.extend(archive::index(source, base, std::str::from_utf8(&bytes)?)?);
@@ -542,6 +628,10 @@ mod tests {
     use super::*;
     use std::io::Read;
 
+    fn fetcher() -> Fetcher {
+        Fetcher::new(reqwest::Client::new())
+    }
+
     fn package() -> Package {
         Package {
             key: "melpa/sample".into(),
@@ -574,9 +664,88 @@ mod tests {
         (url, handle)
     }
 
+    #[test]
+    fn retry_after_reads_seconds_and_dates_on_throttling_responses() {
+        let now = "2026-01-01T00:00:00Z".parse().unwrap();
+        let pause = |status: u16, value: &str| {
+            let mut headers = reqwest::header::HeaderMap::new();
+            headers.insert(reqwest::header::RETRY_AFTER, value.parse().unwrap());
+            retry_after(status.try_into().unwrap(), &headers, now).map(|d| d.as_secs())
+        };
+        assert_eq!(pause(429, "7"), Some(7));
+        assert_eq!(pause(503, "Thu, 01 Jan 2026 00:00:30 GMT"), Some(30));
+        assert_eq!(pause(503, "Wed, 31 Dec 2025 00:00:00 GMT"), Some(0));
+        assert_eq!(pause(500, "7"), None);
+        assert_eq!(pause(429, "soon"), None);
+    }
+
+    #[tokio::test]
+    async fn waits_as_long_as_the_server_asks() {
+        let (url, handle) = sequence_server(vec![
+            (
+                "429 Too Many Requests\r\nRetry-After: 1".into(),
+                String::new(),
+            ),
+            ("200 OK".into(), "ready".into()),
+        ]);
+        let start = std::time::Instant::now();
+        let (_, body) = fetcher().get(&url).await.unwrap();
+        handle.join().unwrap();
+        assert_eq!(body, b"ready");
+        assert!(start.elapsed() >= Duration::from_secs(1));
+
+        let (url, handle) = server("503 Service Unavailable\r\nRetry-After: 3600", "");
+        assert!(fetcher().get(&url).await.is_err());
+        handle.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn limits_requests_in_flight_per_host() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let active = Arc::new(AtomicU64::new(0));
+        let peak = Arc::new(AtomicU64::new(0));
+        let total = MAX_REQUESTS_PER_HOST * 3;
+        let handle = std::thread::spawn({
+            let peak = peak.clone();
+            move || {
+                let workers: Vec<_> = (0..total)
+                    .map(|_| {
+                        let (mut stream, _) = listener.accept().unwrap();
+                        let (active, peak) = (active.clone(), peak.clone());
+                        std::thread::spawn(move || {
+                            peak.fetch_max(
+                                active.fetch_add(1, Ordering::SeqCst) + 1,
+                                Ordering::SeqCst,
+                            );
+                            let _ = stream.read(&mut [0u8; 4096]);
+                            std::thread::sleep(Duration::from_millis(50));
+                            active.fetch_sub(1, Ordering::SeqCst);
+                            stream
+                                .write_all(
+                                    b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                                )
+                                .unwrap();
+                        })
+                    })
+                    .collect();
+                for worker in workers {
+                    worker.join().unwrap();
+                }
+            }
+        });
+        let client = fetcher();
+        futures::future::join_all((0..total).map(|_| client.get(&url)))
+            .await
+            .into_iter()
+            .for_each(|result| assert!(result.is_ok()));
+        handle.join().unwrap();
+        assert_eq!(peak.load(Ordering::SeqCst), MAX_REQUESTS_PER_HOST as u64);
+    }
+
     #[tokio::test]
     async fn cache_hit_needs_no_package_request() {
-        let client = reqwest::Client::new();
+        let client = fetcher();
         let old = Check {
             version: "1.0".into(),
             failed: vec![],
@@ -604,7 +773,7 @@ mod tests {
 
     #[tokio::test]
     async fn download_evaluates_fixture_and_errors_propagate() {
-        let client = reqwest::Client::new();
+        let client = fetcher();
         for (status, text, success) in [
             ("200 OK", include_str!("../tests/fixtures/sample.el"), true),
             ("200 OK", "(", false),
@@ -629,14 +798,9 @@ mod tests {
             ("503 Service Unavailable".into(), "busy".into()),
             ("200 OK".into(), sample),
         ]);
-        let (result, hit) = check(
-            &reqwest::Client::new(),
-            &Package { url, ..package() },
-            None,
-            false,
-        )
-        .await
-        .unwrap();
+        let (result, hit) = check(&fetcher(), &Package { url, ..package() }, None, false)
+            .await
+            .unwrap();
         handle.join().unwrap();
         assert!(!hit);
         assert!(result.error.is_none());
@@ -686,7 +850,7 @@ mod tests {
             results: cached_results,
         };
         let summary = evaluate_batch(
-            &reqwest::Client::new(),
+            &fetcher(),
             &packages,
             Some(&cached_report),
             &BatchOptions {
@@ -722,7 +886,7 @@ mod tests {
             kind: "single".into(),
         });
         let Err(err) = evaluate_batch(
-            &reqwest::Client::new(),
+            &fetcher(),
             &small_batch,
             Some(&cached_report),
             &BatchOptions {
@@ -790,7 +954,7 @@ mod tests {
         report_with_sample.results.remove("melpa/beta");
 
         let summary = evaluate_batch(
-            &reqwest::Client::new(),
+            &fetcher(),
             &only_packages,
             Some(&report_with_sample),
             &BatchOptions {
@@ -838,7 +1002,7 @@ mod tests {
             error: None,
         };
         let (_, hit) = check(
-            &reqwest::Client::new(),
+            &fetcher(),
             &Package {
                 url,
                 kind: "github".into(),

@@ -30,6 +30,22 @@ fn single(name: &str, text: &str) -> Vec<String> {
 }
 
 #[test]
+fn lean_policy_module_imports_the_generated_policy() {
+    let lean = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("lean");
+    let generated: Vec<_> = std::fs::read_dir(lean.join("LeanRustGen/Embed/elispore_check"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    let [hash] = generated.as_slice() else {
+        panic!("expected one generated policy, got {generated:?}");
+    };
+    assert_eq!(
+        std::fs::read_to_string(lean.join("ElisporePolicy.lean")).unwrap(),
+        format!("import LeanRustGen.Embed.elispore_check.{hash}.policy\n")
+    );
+}
+
+#[test]
 fn passing_fixture() {
     let results = policy::evaluate(package(
         vec![scanner::scan("sample.el", GOOD, "sample").unwrap()],
@@ -249,12 +265,28 @@ fn requirements_follow_melpazoid() {
         ["emacs \"27.1\"", "f", "websocket"]
     );
     assert_eq!(
-        scanner::requirements("Package-Requires: ((emacs \"29.1\")\n(calfw \"2.0\"))"),
+        scanner::requirements(";; Package-Requires: ((emacs \"29.1\")\n;; (calfw \"2.0\"))"),
         ["calfw \"2.0\"", "emacs \"29.1\""]
+    );
+    assert_eq!(
+        scanner::requirements(";; Package-Requires: (magit-section s.el foo+ @x2 (Dash-Fn \"2\"))"),
+        ["@x2", "dash-fn \"2\"", "foo+", "magit-section", "s.el"]
     );
     assert_eq!(
         scanner::pkg_requirements("(define-package \"x\" \"1.2\" \"A pkg.\" '(a (b \"31.5\")))"),
         ["a", "b \"31.5\""]
+    );
+}
+
+#[test]
+fn requirements_come_from_the_header_comments_only() {
+    let code = "(defconst x \";; Package-Requires: ((websocket \\\"1\\\"))\")\n";
+    let after = ";; Package-Requires: ((websocket \"1\"))\n";
+    assert!(scanner::requirements(&format!(";;; a.el --- A\n{code}")).is_empty());
+    assert!(scanner::requirements(&format!(";;; a.el --- A\n;;; Code:\n{after}")).is_empty());
+    assert_eq!(
+        scanner::requirements(&format!(";;; a.el --- A\n{after};;; Code:\n")),
+        ["websocket \"1\""]
     );
 }
 

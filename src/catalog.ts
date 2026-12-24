@@ -70,6 +70,7 @@ export const entrySchema = z.object({
   license: z.string().nullable(),
   language: z.string().nullable().default(null),
   ownerType: z.enum(["User", "Organization"]).optional(),
+  packageName: packageNameSchema.optional(),
   melpaRecipes: z.array(melpaRecipeSchema).optional(),
   archives: z.array(archivePackageSchema).optional(),
   sources: z.array(sourceSchema).optional(),

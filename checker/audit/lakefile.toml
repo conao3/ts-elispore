@@ -5,6 +5,10 @@ defaultTargets = ["Audit"]
 name = "Audit"
 globs = ["Audit.+"]
 
+[[lean_lib]]
+name = "ElisporePolicy"
+srcDir = "../lean"
+
 [[require]]
 name = "elispore_check"
 path = "../lean"

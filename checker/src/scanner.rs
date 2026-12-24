@@ -98,7 +98,7 @@ static URL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i);; (URL|Homepage):[ ]*(.+)").unwrap());
 
 fn shlex(text: &str) -> Vec<String> {
-    let word = |c: char| c.is_alphanumeric() || "_':-".contains(c);
+    let word = |c: char| c.is_alphanumeric() || "_':-@+.".contains(c);
     let mut tokens = Vec::new();
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
@@ -131,10 +131,20 @@ fn shlex(text: &str) -> Vec<String> {
     tokens
 }
 
-static REQUIREMENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\( [^()]+ \)|[a-z]+").unwrap());
+static REQUIREMENT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\( [^()]+ \)|[a-z0-9@+_.-]+").unwrap());
+
+/// The comment lines before `;;; Code:`, where Emacs reads library headers.
+fn header_comments(text: &str) -> String {
+    text.lines()
+        .take_while(|l| !l.trim_start().starts_with(";;; Code:"))
+        .filter(|l| l.starts_with(';'))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
 
 pub fn requirements(text: &str) -> Vec<String> {
-    let tokens = shlex(text);
+    let tokens = shlex(&header_comments(text));
     let Some(start) = tokens
         .iter()
         .position(|t| t.to_lowercase() == "package-requires:")
@@ -154,15 +164,10 @@ pub fn requirements(text: &str) -> Vec<String> {
     if taken.len() < 2 || taken[0] != "(" || taken[taken.len() - 1] != ")" {
         return Vec::new();
     }
-    let substring = taken[1..taken.len() - 1].join(" ");
+    let substring = taken[1..taken.len() - 1].join(" ").to_lowercase();
     let mut out: Vec<String> = REQUIREMENT
         .find_iter(&substring)
-        .map(|m| {
-            m.as_str()
-                .to_lowercase()
-                .replace("( ", "")
-                .replace(" )", "")
-        })
+        .map(|m| m.as_str().replace("( ", "").replace(" )", ""))
         .collect();
     out.sort();
     out.dedup();

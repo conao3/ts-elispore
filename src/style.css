@@ -171,7 +171,7 @@ header {
   border-radius: 6px;
   color: var(--muted);
 }
-.add-recipe {
+.about-link {
   flex-shrink: 0;
   border: 1px solid var(--accent);
   border-radius: 6px;
@@ -179,7 +179,7 @@ header {
   color: var(--accent);
   font-size: 14px;
 }
-.add-recipe:hover {
+.about-link:hover {
   background: var(--subtle);
 }
 .about-page {

@@ -1,5 +1,5 @@
 import Leanassay
-import LeanRustGen.Embed.elispore_check.hb1a35a68f14e6962.policy
+import ElisporePolicy
 
 set_option assay.maxSize 8
 set_option assay.timeout 120000

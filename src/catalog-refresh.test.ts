@@ -6,6 +6,8 @@ import {
   filterBatchWithPackageFiles,
   hasPackageFiles,
   isPackageCandidate,
+  mainPackageName,
+  packagesInBatch,
   parseSearchResponse,
   recentPushedCutoff,
 } from "../scripts/catalog"
@@ -176,4 +178,26 @@ test("excludes mirrors, forks, and configuration distributions", () => {
   ]) {
     expect(isPackageCandidate({ ...candidate, full_name })).toBe(false)
   }
+})
+
+test("names the package after its library only when the repository has a single one", () => {
+  const tree = (...names: string[]) => ({ entries: names.map((name) => ({ name, type: "blob" })) })
+  const generated = [
+    "demo-pkg.el",
+    "demo-autoloads.el",
+    "demo-test.el",
+    "tests.el",
+    ".dir-locals.el",
+  ]
+  expect(mainPackageName({ root: tree("README.md", "demo.el", ...generated), lisp: null })).toBe(
+    "demo",
+  )
+  expect(mainPackageName({ root: tree("demo-pkg.el"), lisp: tree("demo.el") })).toBe("demo")
+  expect(mainPackageName({ root: tree("demo.el", "extra.el"), lisp: null })).toBeUndefined()
+  expect(mainPackageName({ root: tree("demo.el"), lisp: tree("extra.el") })).toBeUndefined()
+  expect(mainPackageName({ root: tree(...generated), lisp: null })).toBeUndefined()
+  const repository = { full_name: "owner/emacs-demo" }
+  expect(
+    packagesInBatch([repository], { data: { r0: { root: tree("demo.el"), lisp: null } } }),
+  ).toEqual([{ repository, packageName: "demo" }])
 })

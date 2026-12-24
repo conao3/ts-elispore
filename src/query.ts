@@ -40,6 +40,8 @@ export function tokenize(value: string): string[] {
 }
 
 const qualifier = /^(-?)([a-z]+):([\s\S]*)$/i
+const githubRepositoryUrl =
+  /^(-?)(?:https?:\/\/)?(?:www\.)?github\.com\/([a-z0-9-]+\/[a-z0-9_.-]+?)(?:\.git)?(?:[/?#].*)?$/i
 const comparison = /^(>=|<=|>|<)?(.+)$/
 
 function unquote(value: string): string {
@@ -121,10 +123,16 @@ function comparisonPredicate<T extends string | number>(
 
 export function parseQuery(value: string): Filter[] {
   return tokenize(value).flatMap<Filter>((raw) => {
+    const repository = githubRepositoryUrl.exec(raw)
+    if (repository?.[2] && !/\/\.{1,2}$/.test(repository[2]))
+      return [
+        { raw, key: "repo", value: repository[2].toLowerCase(), exclude: repository[1] === "-" },
+      ]
     const match = qualifier.exec(raw)
     if (!match) {
-      const term = unquote(raw)
-      return term.trim() ? [{ raw, key: null, value: term, exclude: false }] : []
+      const exclude = /^-[^-]/.test(raw)
+      const term = unquote(exclude ? raw.slice(1) : raw)
+      return term.trim() ? [{ raw, key: null, value: term, exclude }] : []
     }
     const rawKey = match[2] ?? ""
     const rawValue = match[3] ?? ""
@@ -181,7 +189,7 @@ export function setSelectedQualifiers(query: string, key: string, values: string
 }
 
 export function inferredPackageName(entry: Entry): string {
-  return (entry.name.split("/").at(-1) ?? "").replace(/\.el$/i, "")
+  return entry.packageName ?? (entry.name.split("/").at(-1) ?? "").replace(/\.el$/i, "")
 }
 
 export function packageNames(entry: Entry): string[] {

@@ -3,9 +3,11 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import * as z from "zod"
-import { catalogSchema, entrySchema, melpaRecipeSchema } from "../src/catalog.ts"
+import { catalogSchema, melpaRecipeSchema } from "../src/catalog.ts"
 import type { Entry } from "../src/catalog.ts"
 import { readList, type Form } from "../src/recipe-form.ts"
+import { readGithubMetadata } from "./github-metadata.ts"
+import { githubRepository, type Recipe } from "./melpa.ts"
 import {
   archiveUrls,
   githubRepositoryName,
@@ -13,8 +15,6 @@ import {
   type ArchiveRecord,
 } from "./package-archives.ts"
 
-const stagedSchema = entrySchema.omit({ melpaRecipes: true }).extend({ melpa: melpaRecipeSchema })
-export type StagedEntry = z.infer<typeof stagedSchema>
 type Catalog = z.infer<typeof catalogSchema>
 const directoriesSchema = z.record(z.string(), z.string())
 
@@ -38,16 +38,17 @@ export function archiveEntryId(source: string, name: string): number {
 
 export function mergeCatalog(
   discovery: Catalog,
-  staged: StagedEntry[],
+  staged: Recipe[],
   directories: Readonly<Record<string, string>>,
   packages: ArchiveRecord[],
+  metadata: ReadonlyMap<string, Entry> = new Map(),
   deriveId: (source: string, name: string) => number = archiveEntryId,
 ): Catalog {
   const entries = new Map<number, Entry>()
   const idOrigins = new Map<number, string>()
   const github = new Map<string, Entry>()
   const byPackage = new Map<string, Entry>()
-  const stagedRecipes = new Map(staged.map((entry) => [entry.melpa.name, entry]))
+  const stagedRecipes = new Map(staged.map((recipe) => [recipe.name, recipe]))
   function insert(entry: Entry, origin: string) {
     if (entries.has(entry.id)) {
       const existingOrigin = idOrigins.get(entry.id) ?? String(entry.id)
@@ -72,24 +73,17 @@ export function mergeCatalog(
   )) {
     const packageName = pkg.name.toLowerCase()
     const repo = githubRepositoryName(pkg.gitUrl)
-    const stagedEntry = stagedRecipes.get(pkg.name)
-    const sameUpstream =
-      repo &&
-      stagedEntry &&
-      [stagedEntry.name, stagedEntry.melpa.repo, githubRepositoryName(stagedEntry.melpa.url)].some(
-        (name) => name?.toLowerCase() === repo.toLowerCase(),
-      )
-    const githubEntry = sameUpstream
-      ? (entries.get(stagedEntry.id) ?? github.get(stagedEntry.name.toLowerCase()))
+    const upstream = repo ? metadata.get(repo.toLowerCase()) : undefined
+    const githubEntry = upstream
+      ? (entries.get(upstream.id) ?? github.get(upstream.name.toLowerCase()))
       : repo
         ? github.get(repo.toLowerCase())
         : undefined
     const existingPackage = byPackage.get(packageName)
     let entry = existingPackage ?? githubEntry
     if (!entry) {
-      if (sameUpstream) {
-        const { melpa: _, ...metadata } = stagedEntry
-        entry = insert(metadata, `staged/${stagedEntry.name}`)
+      if (upstream) {
+        entry = insert({ ...upstream }, `github/${upstream.name}`)
       } else {
         const idKey = `${pkg.source}/${packageName}`
         const id = deriveId(pkg.source, packageName)
@@ -116,12 +110,14 @@ export function mergeCatalog(
     entry.sources = [...new Set([...(entry.sources ?? []), pkg.source])]
     entry.archives = [...(entry.archives ?? []), pkg]
     if (recipe) {
+      const stagedRecipe = stagedRecipes.get(recipe.name)
       const lispDir =
-        sameUpstream &&
-        recipe.branch === stagedEntry.melpa.branch &&
-        recipe.commit === stagedEntry.melpa.commit &&
+        stagedRecipe &&
+        githubRepository(recipe)?.toLowerCase() === githubRepository(stagedRecipe)?.toLowerCase() &&
+        recipe.branch === stagedRecipe.branch &&
+        recipe.commit === stagedRecipe.commit &&
         Object.hasOwn(directories, recipe.name) &&
-        fileSpec(recipe.files) === fileSpec(stagedEntry.melpa.files)
+        fileSpec(recipe.files) === fileSpec(stagedRecipe.files)
           ? directories[recipe.name]
           : undefined
       entry.melpaRecipes = [...(entry.melpaRecipes ?? []), { ...recipe, lispDir }]
@@ -137,18 +133,17 @@ export function mergeCatalog(
   }
 }
 
-export function readStagedEntries(root: string): StagedEntry[] {
+export function readStagedRecipes(root: string): Recipe[] {
   const directory = join(root, "examples/melpa")
   return readdirSync(directory, { withFileTypes: true })
     .filter((file) => file.isFile() && file.name.endsWith(".json"))
     .map(({ name }) => {
       try {
-        const entry = stagedSchema.parse(readJson(join(directory, name)))
-        if (name !== `${entry.melpa.name}.json`)
-          throw new Error("Recipe name does not match filename")
-        return entry
+        const recipe = melpaRecipeSchema.parse(readJson(join(directory, name)))
+        if (name !== `${recipe.name}.json`) throw new Error("Recipe name does not match filename")
+        return recipe
       } catch (cause) {
-        throw new Error(`Could not import MELPA entry ${name}`, { cause })
+        throw new Error(`Could not import MELPA recipe ${name}`, { cause })
       }
     })
 }
@@ -158,9 +153,10 @@ export function publishedCatalog(root: string): string {
   const directories = directoriesSchema.parse(readJson(join(root, "examples/melpa-lisp-dirs.json")))
   const merged = mergeCatalog(
     discovery,
-    readStagedEntries(root),
+    readStagedRecipes(root),
     directories,
     readArchiveSnapshot(root),
+    readGithubMetadata(root),
   )
   return JSON.stringify(catalogSchema.parse(merged)) + "\n"
 }

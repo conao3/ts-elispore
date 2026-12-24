@@ -6,7 +6,7 @@ pub mod scanner;
 pub mod sexp;
 pub mod syntax;
 
-pub const RULE_SET_VERSION: u32 = 7;
+pub const RULE_SET_VERSION: u32 = 8;
 
 leanfran::lean! {
     pub mod policy;

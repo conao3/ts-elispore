@@ -1,12 +1,14 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
+import type * as z from "zod"
 import { melpaRecipeSchema } from "../src/catalog.ts"
 import { readList } from "../src/recipe-form.ts"
 import type { Form } from "../src/recipe-form.ts"
-import { api, githubCatalogEntry } from "./catalog.ts"
 
-export function parseRecipe(source: string) {
+export type Recipe = z.infer<typeof melpaRecipeSchema>
+
+export function parseRecipe(source: string): Recipe {
   const [name, ...plist] = readList(source)
   const fields = new Map<string, Form>()
   for (let i = 0; i < plist.length; i += 2) {
@@ -42,7 +44,7 @@ export function parseRecipe(source: string) {
   return recipe
 }
 
-export function githubRepository(recipe: ReturnType<typeof parseRecipe>) {
+export function githubRepository(recipe: Recipe) {
   const repo =
     recipe.fetcher === "github"
       ? recipe.repo
@@ -58,13 +60,7 @@ export function githubRepository(recipe: ReturnType<typeof parseRecipe>) {
   return undefined
 }
 
-export function convertShard(
-  input: string,
-  output: string,
-  start: number,
-  end: number,
-  lookup: (repository: string) => unknown,
-) {
+export function convertShard(input: string, output: string, start: number, end: number) {
   const names = readdirSync(input, { withFileTypes: true })
     .filter((entry) => entry.isFile() && !entry.name.startsWith("."))
     .map((entry) => entry.name)
@@ -81,23 +77,15 @@ export function convertShard(
 
   mkdirSync(output, { recursive: true })
   const skipped: string[] = []
-  const entries = new Map<string, ReturnType<typeof githubCatalogEntry>>()
   for (const name of names.slice(start, end)) {
     try {
       const melpa = parseRecipe(readFileSync(join(input, name), "utf8"))
       if (melpa.name !== name) throw new Error(`Recipe name ${melpa.name} does not match filename`)
-      const repo = githubRepository(melpa)
-      if (!repo) {
+      if (!githubRepository(melpa)) {
         skipped.push(`${name}: unsupported source (${melpa.fetcher})`)
         continue
       }
-      const key = repo.toLowerCase()
-      const entry = entries.get(key) ?? githubCatalogEntry(lookup(repo))
-      entries.set(key, entry)
-      writeFileSync(
-        join(output, `${name}.json`),
-        JSON.stringify({ ...entry, melpa }, null, 2) + "\n",
-      )
+      writeFileSync(join(output, `${name}.json`), JSON.stringify(melpa, null, 2) + "\n")
     } catch (cause) {
       throw new Error(`Could not convert MELPA recipe ${name}`, { cause })
     }
@@ -110,9 +98,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!input || !output || !/^\d+$/.test(start ?? "") || !/^\d+$/.test(end ?? "") || extra.length) {
     throw new Error("Usage: node scripts/melpa.ts <recipes-dir> <output-dir> <start> <end>")
   }
-  const result = convertShard(input, output, Number(start), Number(end), (repo) =>
-    api(`repos/${repo}`),
-  )
+  const result = convertShard(input, output, Number(start), Number(end))
   for (const skipped of result.skipped) console.warn(skipped)
   console.log(`Converted ${result.converted} recipes; skipped ${result.skipped.length}`)
 }

@@ -18,3 +18,15 @@ test("distinguishes an explicit empty query from the default and omits the defau
   expect(readSearchState(cleared)).toEqual({ query: "", sort: "stars" })
   expect(cleared.searchParams.has("sort")).toBe(false)
 })
+
+test("keeps the initial state out of the URL and removes a redundant default query", () => {
+  const url = new URL("https://example.com/?ref=sample")
+  const initial = { query: "-archived:true", sort: "stars" } as const
+  expect(writeSearchState(url, initial).href).toBe(url.href)
+  const shared = new URL("https://example.com/?q=-archived%3Atrue")
+  expect(writeSearchState(shared, initial).href).toBe("https://example.com/")
+  expect(writeSearchState(url, { ...initial, query: "" }).search).toBe("?ref=sample&q=")
+  const sorted = writeSearchState(url, { ...initial, sort: "name" })
+  expect(sorted.searchParams.get("q")).toBe("-archived:true")
+  expect(readSearchState(sorted)).toEqual({ ...initial, sort: "name" })
+})

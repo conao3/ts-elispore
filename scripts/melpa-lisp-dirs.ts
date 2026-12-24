@@ -3,9 +3,9 @@ import { posix } from "node:path"
 import { pathToFileURL } from "node:url"
 import * as z from "zod"
 import { readList } from "../src/recipe-form.ts"
-import { readStagedEntries, type StagedEntry } from "./catalog-import.ts"
-import { api, repositoryField } from "./catalog.ts"
-import { graphqlBatchResultSchema, graphqlLookup } from "./github-graphql.ts"
+import { readStagedRecipes } from "./catalog-import.ts"
+import { graphqlBatchResultSchema, graphqlLookup, repositoryField } from "./github-graphql.ts"
+import { githubRepository, type Recipe } from "./melpa.ts"
 
 function directoryDepth(directory: string): number {
   return directory ? directory.split("/").length : 0
@@ -37,10 +37,14 @@ const directoryObjectSchema = z.record(z.string(), z.string())
 const directoryFieldsSchema = z.record(z.string(), directoryObjectSchema.nullable())
 const resultSchema = graphqlBatchResultSchema(directoryFieldsSchema)
 
-export function resolveDirectories(entries: StagedEntry[], query: (query: string) => unknown) {
+export function resolveDirectories(recipes: Recipe[], query: (query: string) => unknown) {
   const resolved = new Map<string, string>()
-  for (let start = 0; start < entries.length; start += 25) {
-    const batch = entries.slice(start, start + 25).map(({ name, melpa }) => ({
+  const staged = recipes.flatMap((melpa) => {
+    const name = githubRepository(melpa)
+    return name ? [{ name, melpa }] : []
+  })
+  for (let start = 0; start < staged.length; start += 25) {
+    const batch = staged.slice(start, start + 25).map(({ name, melpa }) => ({
       name,
       melpa,
       directories: candidateDirectories(melpa.name, melpa.files),
@@ -79,11 +83,11 @@ export function resolveDirectories(entries: StagedEntry[], query: (query: string
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const entries = readStagedEntries(process.cwd())
-  const directories = resolveDirectories(entries, (q) => graphqlLookup(q, api))
+  const recipes = readStagedRecipes(process.cwd())
+  const directories = resolveDirectories(recipes, (q) => graphqlLookup(q))
   writeFileSync("examples/melpa-lisp-dirs.json", JSON.stringify(directories, null, 2) + "\n")
   const found = Object.values(directories)
   console.log(
-    `Resolved ${found.filter(Boolean).length} subdirectories, ${found.filter((dir) => !dir).length} root paths, ${entries.length - found.length} unresolved`,
+    `Resolved ${found.filter(Boolean).length} subdirectories, ${found.filter((dir) => !dir).length} root paths, ${recipes.length - found.length} unresolved`,
   )
 }

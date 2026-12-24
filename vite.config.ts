@@ -19,7 +19,7 @@ const aboutUrl = new URL("about/", siteUrl).href
 const aboutTitle = "About | Elispore"
 const aboutDescription = tools
   ? "How Elispore collects Emacs packages from MELPA, GNU ELPA, NonGNU ELPA, and GitHub, and which package checks it runs."
-  : "How Elispore collects Emacs packages from GitHub and runs Lean-defined package checks based on MELPA, GNU ELPA, and Emacs Lisp conventions."
+  : "How Elispore collects Emacs packages from MELPA, GNU ELPA, NonGNU ELPA, and GitHub, and runs Lean-defined package checks based on MELPA and Emacs Lisp conventions."
 const aboutOpenGraph: Record<string, string> = {
   title: aboutTitle,
   type: "article",
@@ -144,6 +144,7 @@ function isCatalogInputPath(root: string, filePath: string): boolean {
     rel === "public/catalog.json" ||
     rel === "examples/melpa-lisp-dirs.json" ||
     rel === "examples/package-archives.jsonl.gz" ||
+    rel === "examples/github-metadata.jsonl.gz" ||
     rel.startsWith("examples/melpa/")
   )
 }

@@ -1,14 +1,16 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { pathToFileURL } from "node:url"
 import * as z from "zod"
-import { catalogSchema, entrySchema } from "../src/catalog.ts"
+import { catalogSchema, entrySchema, packageNameSchema } from "../src/catalog.ts"
 import {
   assertNoExcessiveShrinkage,
   ghApi,
   graphqlBatchResultSchema,
   graphqlLookup,
+  repositoryField,
   type GhApiOptions,
 } from "./github-graphql.ts"
+import { refreshGithubMetadata } from "./github-metadata.ts"
 import { refreshArchiveSnapshot } from "./package-archives.ts"
 
 export { assertNoExcessiveShrinkage }
@@ -45,16 +47,10 @@ export function api(path: string, args: string[] = [], options?: GhApiOptions): 
   return ghApi(path, args, options)
 }
 
-export function repositoryField(alias: string, repository: string, fields: string) {
-  const [owner, name] = repository.split("/")
-  return `${alias}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) {
-    ${fields}
-  }`
-}
-
-export function githubCatalogEntry(value: unknown) {
+export function githubCatalogEntry(value: unknown, packageName?: string) {
   const r = repo.parse(value)
   return entrySchema.parse({
+    packageName,
     id: r.id,
     name: r.full_name,
     description: r.description ?? "",
@@ -102,13 +98,31 @@ export function hasPackageFiles(value: unknown): boolean {
   )
 }
 
-export function filterBatchWithPackageFiles<T extends { full_name: string }>(
+function libraryFiles(tree: z.infer<typeof treeSchema>): string[] {
+  return (tree?.entries ?? []).flatMap(({ name, type }) =>
+    type === "blob" &&
+    name.endsWith(".el") &&
+    !name.startsWith(".") &&
+    !/(?:-pkg|-autoloads|-tests?)\.el$/.test(name) &&
+    !["test.el", "tests.el"].includes(name)
+      ? [name.slice(0, -".el".length)]
+      : [],
+  )
+}
+
+export function mainPackageName(value: unknown): string | undefined {
+  const trees = packageTreesSchema.parse(value)
+  const [name, ...others] = [...libraryFiles(trees.root), ...libraryFiles(trees.lisp)]
+  return others.length === 0 && packageNameSchema.safeParse(name).success ? name : undefined
+}
+
+export function packagesInBatch<T extends { full_name: string }>(
   batch: readonly T[],
   response: unknown,
-): T[] {
+): { repository: T; packageName?: string }[] {
   const { data, errors } = batchPackageTreesResultSchema.parse(response)
   const missing = new Set(errors?.map(({ path: [key] }) => key))
-  const kept: T[] = []
+  const kept: { repository: T; packageName?: string }[] = []
   for (const [i, candidate] of batch.entries()) {
     const key = `r${i}`
     const trees = data[key]
@@ -116,9 +130,17 @@ export function filterBatchWithPackageFiles<T extends { full_name: string }>(
     if (!trees) {
       throw new Error(`Incomplete GitHub GraphQL tree response for ${candidate.full_name}`)
     }
-    if (hasPackageFiles(trees)) kept.push(candidate)
+    if (hasPackageFiles(trees))
+      kept.push({ repository: candidate, packageName: mainPackageName(trees) })
   }
   return kept
+}
+
+export function filterBatchWithPackageFiles<T extends { full_name: string }>(
+  batch: readonly T[],
+  response: unknown,
+): T[] {
+  return packagesInBatch(batch, response).map(({ repository }) => repository)
 }
 
 export function isPackageCandidate(r: {
@@ -152,7 +174,7 @@ function refresh() {
     }
   }
   const candidates = [...all.values()].filter(isPackageCandidate)
-  const packages: z.infer<typeof repo>[] = []
+  const packages: { repository: z.infer<typeof repo>; packageName?: string }[] = []
   for (let start = 0; start < candidates.length; start += 25) {
     const batch = candidates.slice(start, start + 25)
     const fields = batch.map((r, i) =>
@@ -166,9 +188,11 @@ function refresh() {
       ),
     )
     const response = graphqlLookup(`{ ${fields.join("\n")} }`, api)
-    packages.push(...filterBatchWithPackageFiles(batch, response))
+    packages.push(...packagesInBatch(batch, response))
   }
-  const entries = packages.map(githubCatalogEntry).toSorted((a, b) => a.name.localeCompare(b.name))
+  const entries = packages
+    .map(({ repository, packageName }) => githubCatalogEntry(repository, packageName))
+    .toSorted((a, b) => a.name.localeCompare(b.name))
   if (existsSync("public/catalog.json")) {
     const previous = catalogSchema.parse(JSON.parse(readFileSync("public/catalog.json", "utf8")))
     assertNoExcessiveShrinkage({ github: previous.entries.length }, { github: entries.length })
@@ -185,4 +209,5 @@ function refresh() {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await refreshArchiveSnapshot(process.cwd())
   refresh()
+  if (process.env.ELISPORE_GITHUB_METADATA !== "skip") refreshGithubMetadata(process.cwd())
 }

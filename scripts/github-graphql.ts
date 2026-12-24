@@ -25,6 +25,13 @@ const partialNotFoundEnvelopeSchema = z.object({
   errors: z.array(notFoundErrorSchema),
 })
 
+export function repositoryField(alias: string, repository: string, fields: string) {
+  const [owner, name] = repository.split("/")
+  return `${alias}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) {
+    ${fields}
+  }`
+}
+
 export interface GhApiOptions {
   maxRetries?: number
   baseDelayMs?: number

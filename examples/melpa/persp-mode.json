@@ -1,18 +1,5 @@
 {
-  "id": 5241818,
-  "name": "Bad-ptr/persp-mode.el",
-  "description": "named perspectives(set of buffers/window configs) for emacs",
-  "url": "https://github.com/Bad-ptr/persp-mode.el",
-  "stars": 472,
-  "updated": "2026-11-09T16:20:19Z",
-  "archived": false,
-  "topics": [],
-  "license": null,
-  "language": "Emacs Lisp",
-  "ownerType": "User",
-  "melpa": {
-    "name": "persp-mode",
-    "fetcher": "github",
-    "repo": "Bad-ptr/persp-mode.el"
-  }
+  "name": "persp-mode",
+  "fetcher": "github",
+  "repo": "Bad-ptr/persp-mode.el"
 }

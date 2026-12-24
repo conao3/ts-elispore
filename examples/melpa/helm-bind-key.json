@@ -1,18 +1,5 @@
 {
-  "id": 24893298,
-  "name": "myuhe/helm-bind-key.el",
-  "description": "",
-  "url": "https://github.com/myuhe/helm-bind-key.el",
-  "stars": 5,
-  "updated": "2015-12-09T02:18:41Z",
-  "archived": false,
-  "topics": [],
-  "license": null,
-  "language": "Emacs Lisp",
-  "ownerType": "User",
-  "melpa": {
-    "name": "helm-bind-key",
-    "fetcher": "github",
-    "repo": "myuhe/helm-bind-key.el"
-  }
+  "name": "helm-bind-key",
+  "fetcher": "github",
+  "repo": "myuhe/helm-bind-key.el"
 }

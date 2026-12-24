@@ -33,6 +33,7 @@ jobs:
         run: nix develop --command pnpm run catalog
         env:
           GH_TOKEN: ${{ github.token }}
+          ELISPORE_GITHUB_METADATA: ${{ env.CHECKS == 'skip' && 'skip' || 'refresh' }}
       - name: Refresh package checks
         if: env.CHECKS == 'update' || env.CHECKS == 'all'
         run: nix develop --command pnpm run checks --max-error-rate 0.05 ${{ env.CHECKS == 'all' && '--force' || '' }}
@@ -43,7 +44,7 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add public/catalog.json examples/package-archives.jsonl.gz
+          git add public/catalog.json examples/package-archives.jsonl.gz examples/github-metadata.jsonl.gz
           if [ "$CHECKS" = update ] || [ "$CHECKS" = all ]; then
             git add public/checks.json
           fi
@@ -64,6 +65,12 @@ jobs:
             echo pushed=true >> "$GITHUB_OUTPUT"
             echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           fi
+  verify-sources:
+    if: github.event.schedule == '43 7 * * 1' || inputs.checks == 'update' || inputs.checks == 'all'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: make verify-sources
   deploy:
     needs: refresh
     if: needs.refresh.outputs.pushed == 'true'

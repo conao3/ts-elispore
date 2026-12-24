@@ -36,15 +36,13 @@ test("dedupes by GitHub ID, keeps discovery metadata, and preserves every MELPA 
     files: '(:defaults "extras/*.el")',
   }
   const second = { name: "package-two", fetcher: "github", repo: "former/old", commit: "abc" }
-  const staged = { ...discoveryEntry, name: "former/old", stars: 20 }
+  const upstream = { ...discoveryEntry, stars: 20 }
   const merged = mergeCatalog(
     discovery,
-    [
-      { ...staged, melpa: second },
-      { ...staged, melpa: first },
-    ],
+    [second, first],
     {},
     [archive(second, "former/old"), archive(first, "former/old")],
+    new Map([["former/old", upstream]]),
   )
   expect(catalogSchema.parse(merged).entries).toMatchObject([
     { ...discoveryEntry, melpaRecipes: [first, second], sources: ["github", "melpa"] },
@@ -59,7 +57,7 @@ test("dedupes by GitHub ID, keeps discovery metadata, and preserves every MELPA 
   expect(discoveryEntry.melpaRecipes).toBeUndefined()
 })
 
-test("adds MELPA-only repositories with deterministic metadata and retains search-only entries", () => {
+test("adds archive-only repositories with their GitHub metadata and retains search-only entries", () => {
   const first = { name: "alpha", fetcher: "github", repo: "owner/another" }
   const second = { ...first, name: "beta" }
   const staged = {
@@ -70,15 +68,17 @@ test("adds MELPA-only repositories with deterministic metadata and retains searc
   }
   const entries = mergeCatalog(
     discovery,
-    [
-      { ...staged, stars: 9, melpa: second },
-      { ...staged, stars: 10, melpa: first },
-    ],
+    [second, first],
     {},
-    [archive(second, "owner/another"), archive(first, "owner/another")],
+    [
+      archive(second, "owner/another"),
+      archive(first, "owner/another"),
+      { name: "gamma", source: "gnu-elpa", gitUrl: "https://github.com/Owner/Another" },
+    ],
+    new Map([["owner/another", staged]]),
   ).entries
   expect(entries).toMatchObject([
-    { ...staged, stars: 10, melpaRecipes: [first, second], sources: ["melpa"] },
+    { ...staged, melpaRecipes: [first, second], sources: ["melpa", "gnu-elpa"] },
     { ...discoveryEntry, sources: ["github"] },
   ])
 })
@@ -105,7 +105,7 @@ test("derives deterministic negative IDs for archive-only entries invariant to i
   }
 
   // Collision detection throws when two distinct archive entries map to the same ID
-  expect(() => mergeCatalog(emptyDiscovery, [], {}, basePackages, () => -42)).toThrow(
+  expect(() => mergeCatalog(emptyDiscovery, [], {}, basePackages, new Map(), () => -42)).toThrow(
     /ID collision/,
   )
 })
@@ -127,8 +127,11 @@ test.each([
   ['(:defaults "src/alias*.el" ("doc" "doc/alias.el"))', ["src", "doc"], "src"],
 ] as const)("resolves %s only where a blob exists", (files, existing, expected) => {
   const staged = {
-    ...discoveryEntry,
-    melpa: { name: "alias", fetcher: "github", branch: "stable", files },
+    name: "alias",
+    fetcher: "github",
+    repo: "owner/current",
+    branch: "stable",
+    files,
   }
   const directories = resolveDirectories([staged], (query) => {
     expect(query).toContain('repository(owner: "owner", name: "current")')
@@ -148,7 +151,7 @@ test.each([
   })
   expect(directories).toEqual(expected === undefined ? {} : { alias: expected })
   expect(
-    mergeCatalog(discovery, [staged], directories, [archive(staged.melpa, staged.name)]).entries[0]
+    mergeCatalog(discovery, [staged], directories, [archive(staged, "owner/current")]).entries[0]
       ?.melpaRecipes?.[0]?.lispDir,
   ).toBe(expected)
 })

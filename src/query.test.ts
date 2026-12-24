@@ -166,3 +166,53 @@ test("orders updates by timestamp regardless of optional fractional seconds", ()
   expect(searchEntries([entry, missing, newer], "", "updated")).toEqual([newer, entry, missing])
   expect(searchEntries([missing, newer, entry], "", "name")).toEqual([entry, newer, missing])
 })
+
+test("excludes bare words and phrases that start with a hyphen", () => {
+  const other = { ...entry, id: 2, name: "example/other", description: "Another sample library" }
+  const names = (query: string) => searchEntries([entry, other], query, "name").map(({ id }) => id)
+  expect(names("-another")).toEqual([1])
+  expect(names('-"sample library"')).toEqual([1])
+  expect(names("example -editor-tools")).toEqual([2])
+  expect(parseQuery("editor-tools")).toMatchObject([{ key: null, exclude: false }])
+  expect(parseQuery("- --flag")).toMatchObject([
+    { value: "-", exclude: false },
+    { value: "--flag", exclude: false },
+  ])
+  expect(checkPrefix([entry], parseQuery("synthetic -other"))?.prefix).toBe("synthetic")
+})
+
+test("reads a pasted GitHub repository URL as repo: and rejects other unknown keys", () => {
+  for (const url of [
+    "https://github.com/Example/Editor-Tools",
+    "http://www.github.com/example/editor-tools/",
+    "https://github.com/example/editor-tools.git",
+    "https://github.com/example/editor-tools/tree/main?tab=readme#top",
+    "github.com/example/editor-tools",
+  ])
+    expect(parseQuery(url)).toEqual([
+      { raw: url, key: "repo", value: "example/editor-tools", exclude: false },
+    ])
+  expect(searchEntries([entry], "https://github.com/example/editor-tools", "name")).toEqual([entry])
+  expect(searchEntries([entry], "-https://github.com/example/editor-tools", "name")).toEqual([])
+  expect(() => parseQuery("foo:bar")).toThrow("Unsupported filter: foo")
+  expect(() => parseQuery("https://github.com/example")).toThrow("Unsupported filter: https")
+  expect(() => parseQuery("https://example.com/a/b")).toThrow("Unsupported filter: https")
+})
+
+test("prefers the main library name of a GitHub-only repository over its repository name", () => {
+  const github = {
+    ...entry,
+    name: "example/emacs-tools.el",
+    packageName: "tools-mode",
+    melpaRecipes: undefined,
+    archives: undefined,
+  }
+  expect(installationExample(github, "leaf", [], "vc").code).toContain("(leaf tools-mode\n")
+  expect(searchEntries([github], "package:tools-mode", "name")).toEqual([github])
+  expect(
+    installationExample({ ...github, packageName: undefined }, "leaf", [], "vc").code,
+  ).toContain("(leaf emacs-tools\n")
+  expect(installationExample({ ...entry, packageName: "x" }, "leaf", [], "archive").code).toBe(
+    "(leaf Synthetic-Mode\n  :ensure t)",
+  )
+})

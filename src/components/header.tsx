@@ -56,11 +56,11 @@ export function Header({
           </Link>
         )}
         <Link
-          className="add-recipe"
+          className="about-link"
           href={`${base}about/`}
           aria-current={page === "about" ? "page" : undefined}
         >
-          Add recipe
+          About &amp; rules
         </Link>
         <Link
           className="source-link"

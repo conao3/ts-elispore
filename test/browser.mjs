@@ -245,6 +245,15 @@ try {
     deviceScaleFactor: 1,
     mobile: false,
   })
+  await send("Page.navigate", { url: origin + "/" })
+  await waitFor(`Boolean(document.querySelector('.package'))`)
+  assert.equal(await evaluate("document.querySelector('#query').value"), "-archived:true")
+  assert.equal(await evaluate("location.search"), "")
+  await edit("https://github.com/minad/vertico")
+  await waitFor(`document.querySelector('#count').textContent==='1 package'`)
+  assert.equal(await evaluate("document.querySelector('.package').dataset.name"), "minad/vertico")
+  await edit("-archived:true")
+  await waitFor(`location.search===''`)
   await send("Page.navigate", { url: origin + "/?q=license:mit" })
   const licenseSelector = ".license-group input[type=checkbox]"
   const mitLicense = '.license-group input[value="mit"]'
@@ -892,7 +901,7 @@ try {
   await evaluate("window.scrollTo(0,0)")
   await settle()
   await screenshot("elispore-header-mobile")
-  await click(".add-recipe")
+  await click(".about-link")
   await waitFor(`document.querySelector('#why-elispore') && location.pathname==='/about/'`)
   await waitFor(
     `document.querySelectorAll('.about-rule').length===${checksReport.rules.filter((rule) => rule.level === "required").length}`,
@@ -907,7 +916,7 @@ try {
     await evaluate(`document.querySelectorAll('.advice-table tbody tr').length`),
     checksReport.rules.filter((rule) => rule.level === "advice").length,
   )
-  assert.equal(await evaluate("document.querySelector('h1').textContent"), "Add recipe")
+  assert.equal(await evaluate("document.querySelector('h1').textContent"), "About Elispore")
   assert.ok(await evaluate("document.documentElement.scrollWidth<=390"))
   assert.ok(
     await evaluate(`document.querySelector('.about-page').textContent.includes('up to 200')`),
@@ -975,7 +984,7 @@ try {
       JSON.parse(script.textContent)["@graph"].map(node => node["@type"]))
   })`)
   const aboutDescription =
-    "How Elispore collects Emacs packages from GitHub and runs Lean-defined package checks based on MELPA, GNU ELPA, and Emacs Lisp conventions."
+    "How Elispore collects Emacs packages from MELPA, GNU ELPA, NonGNU ELPA, and GitHub, and runs Lean-defined package checks based on MELPA and Emacs Lisp conventions."
   assert.deepEqual(aboutHead, {
     title: "About | Elispore",
     canonical: ["https://elispore.conao3.com/about/"],
@@ -998,14 +1007,14 @@ try {
   })
   await settle()
   await screenshot("elispore-header-desktop")
-  await evaluate("document.querySelector('.add-recipe').focus()")
+  await evaluate("document.querySelector('.about-link').focus()")
   await key("Enter", "Enter", 13)
   await waitFor(`Boolean(document.querySelector('#why-elispore'))`)
   await screenshot("elispore-about-light")
   await send("Page.navigate", { url: origin + "/about/" })
   await waitFor(`Boolean(document.querySelector('#why-elispore'))`)
   assert.equal(
-    await evaluate(`document.querySelector('.add-recipe').getAttribute('aria-current')`),
+    await evaluate(`document.querySelector('.about-link').getAttribute('aria-current')`),
     "page",
   )
   assert.equal(
@@ -1087,7 +1096,7 @@ try {
     "Package checks passed: required score, all-pass celebration, required rules, advice disclosure by pointer and keyboard, versions, about rule lists, error results, nonblocking delayed load with stable rows, and invalid report fallback.",
   )
   console.log(
-    "Browser checks passed: production chrome, repository copy, avatars, owner/topic query sync, accordion stability, multiple expansion, errors, mobile filters, Add recipe pointer/keyboard navigation, direct about load, and light/dark screenshots.",
+    "Browser checks passed: production chrome, repository copy, avatars, owner/topic query sync, accordion stability, multiple expansion, errors, mobile filters, About pointer/keyboard navigation, direct about load, and light/dark screenshots.",
   )
 } finally {
   socket?.close()
