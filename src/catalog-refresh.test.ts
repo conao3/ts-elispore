@@ -3,7 +3,6 @@ import {
   api,
   assertNoExcessiveShrinkage,
   discoveryQueries,
-  filterBatchWithPackageFiles,
   hasPackageFiles,
   isPackageCandidate,
   mainPackageName,
@@ -95,32 +94,36 @@ test("tolerates NOT_FOUND in GraphQL tree checks while failing on FORBIDDEN or m
     },
     errors: [{ type: "NOT_FOUND", path: ["r3"] }],
   }
-  expect(filterBatchWithPackageFiles(batch, stubResponse)).toEqual([
+  expect(packagesInBatch(batch, stubResponse).map(({ repository }) => repository)).toEqual([
     { full_name: "owner/r0" },
     { full_name: "owner/r2" },
   ])
   expect(() =>
-    filterBatchWithPackageFiles(batch, {
+    packagesInBatch(batch, {
       ...stubResponse,
       errors: [{ type: "FORBIDDEN", path: ["r3"] }],
     }),
   ).toThrow()
   expect(() =>
-    filterBatchWithPackageFiles(batch, {
+    packagesInBatch(batch, {
       data: stubResponse.data,
     }),
   ).toThrow(/Incomplete GitHub GraphQL tree response/)
 
-  // Also test graphqlLookup recovering partial NOT_FOUND stdout when gh api exits non-zero
+  // gh api exits non-zero for partial NOT_FOUND results; the lookup keeps them without a retry
+  let attempts = 0
   const recovered = graphqlLookup(
     '{ r3: repository(owner: "x", name: "y") { __typename } }',
-    () => {
-      const err = Object.assign(new Error("gh exited 1"), {
-        stdout: JSON.stringify(stubResponse),
-      })
-      throw err
-    },
+    (path, args) =>
+      api(path, args, {
+        baseDelayMs: 1,
+        exec: () => {
+          attempts++
+          throw Object.assign(new Error("gh exited 1"), { stdout: JSON.stringify(stubResponse) })
+        },
+      }),
   )
+  expect(attempts).toBe(1)
   expect(recovered).toEqual(stubResponse)
 })
 

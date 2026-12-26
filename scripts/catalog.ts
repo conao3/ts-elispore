@@ -136,13 +136,6 @@ export function packagesInBatch<T extends { full_name: string }>(
   return kept
 }
 
-export function filterBatchWithPackageFiles<T extends { full_name: string }>(
-  batch: readonly T[],
-  response: unknown,
-): T[] {
-  return packagesInBatch(batch, response).map(({ repository }) => repository)
-}
-
 export function isPackageCandidate(r: {
   full_name: string
   fork: boolean

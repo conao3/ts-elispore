@@ -239,7 +239,7 @@ gh workflow run deploy.yml -R conao3/ts-elispore --ref master
 
 ### Local deployment
 
-For a local deployment, set `CLOUDFLARE_API_TOKEN` to a token that can deploy Workers and run `nix develop --command pnpm exec wrangler deploy`. `wrangler deploy --dry-run` validates the deployment without publishing.
+For a local deployment, set `CLOUDFLARE_API_TOKEN` to a token that can deploy Workers and run `nix develop --command pnpm run build:tools`, then `nix develop --command pnpm exec wrangler deploy -c wrangler.tools.jsonc`. Always pass `-c`: without it, Wrangler reads the root `wrangler.jsonc` and replaces the redirects on `elispore.conao3.com`. Add `--dry-run` to validate the deployment without publishing.
 
 ## License
 

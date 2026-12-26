@@ -158,6 +158,7 @@ function Install({ details, entry }: PackagePageData) {
     const code = example(format)
     return code ? [{ format, code }] : []
   })
+  const archiveFormat = setupFormats(name).at(-1)
   const symbol = /^[+-]?\.?\d/.test(name) ? `\\${name}` : name
   return (
     <section>
@@ -169,7 +170,7 @@ function Install({ details, entry }: PackagePageData) {
         </Fragment>
       ))}
       <h3>From {sourceLabels[source]}</h3>
-      <Code>{`(use-package ${symbol}\n  :ensure t)`}</Code>
+      <Code>{`(${archiveFormat} ${symbol}\n  :ensure t)`}</Code>
       <p className="note">
         {source === "melpa" ? (
           <>
@@ -318,7 +319,7 @@ export function PackagePage(data: PackagePageData) {
         <Fact label="GitHub stars">{entry.stars?.toLocaleString("en")}</Fact>
         <Fact label="MELPA downloads">{details.downloads?.toLocaleString("en")}</Fact>
         <Fact label="Last push">{entry.updated?.slice(0, 10)}</Fact>
-        <Fact label="License">{entry.license !== "NOASSERTION" && (entry.license ?? "")}</Fact>
+        <Fact label="License">{entry.license === "NOASSERTION" ? undefined : entry.license}</Fact>
       </dl>
       <p className="package-links">
         <a href={entry.url}>{github ? "Source on GitHub" : "Project page"}</a>

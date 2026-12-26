@@ -80,24 +80,7 @@ export function graphqlLookup(
   query: string,
   runApi: (path: string, args: string[]) => unknown = (path, args) => ghApi(path, args),
 ): unknown {
-  try {
-    return runApi("graphql", ["-f", `query=${query}`])
-  } catch (cause) {
-    if (
-      cause &&
-      typeof cause === "object" &&
-      "stdout" in cause &&
-      typeof cause.stdout === "string"
-    ) {
-      try {
-        const result: unknown = JSON.parse(cause.stdout)
-        if (partialNotFoundEnvelopeSchema.safeParse(result).success) return result
-      } catch {
-        throw cause
-      }
-    }
-    throw cause
-  }
+  return runApi("graphql", ["-f", `query=${query}`])
 }
 
 export function assertNoExcessiveShrinkage(

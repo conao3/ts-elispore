@@ -294,10 +294,6 @@ function matchFilters(filters: Filter[]): (entry: Entry) => boolean {
   return (entry) => required.every((match) => match(entry))
 }
 
-export function matches(entry: Entry, filters: Filter[]): boolean {
-  return matchFilters(filters)(entry)
-}
-
 function byEntryName(a: Entry, b: Entry) {
   return a.name.localeCompare(b.name, "en") || a.id - b.id
 }
@@ -337,16 +333,18 @@ export function checkPrefix(entries: Entry[], filters: Filter[]) {
 
 export function searchEntries(entries: Entry[], query: string | Filter[], sort: string): Entry[] {
   const filters = typeof query === "string" ? parseQuery(query) : query
-  return entries
-    .filter(matchFilters(filters))
-    .toSorted((a, b) =>
-      sort === "stars"
-        ? Number(a.stars === undefined) - Number(b.stars === undefined) ||
-          (b.stars ?? 0) - (a.stars ?? 0) ||
-          byEntryName(a, b)
-        : sort === "updated"
-          ? (b.updated ? Date.parse(b.updated) : -Infinity) -
-              (a.updated ? Date.parse(a.updated) : -Infinity) || byEntryName(a, b)
-          : byEntryName(a, b),
-    )
+  const found = entries.filter(matchFilters(filters))
+  if (sort === "updated") {
+    return found
+      .map((entry) => ({ entry, time: entry.updated ? Date.parse(entry.updated) : -Infinity }))
+      .toSorted((a, b) => b.time - a.time || byEntryName(a.entry, b.entry))
+      .map(({ entry }) => entry)
+  }
+  return found.toSorted((a, b) =>
+    sort === "stars"
+      ? Number(a.stars === undefined) - Number(b.stars === undefined) ||
+        (b.stars ?? 0) - (a.stars ?? 0) ||
+        byEntryName(a, b)
+      : byEntryName(a, b),
+  )
 }

@@ -53,6 +53,8 @@ export function countCatalogTopics(
   return counts
 }
 
+const humanize = (name: string) => name.charAt(0).toUpperCase() + name.slice(1).replaceAll("-", " ")
+
 export function deriveCategories(
   entries: readonly Pick<Entry, "topics">[],
   selectedTopics: readonly string[] = [],
@@ -63,8 +65,13 @@ export function deriveCategories(
     .filter((topic) => !genericTopics.has(topic))
     .toSorted((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || a.localeCompare(b))
     .slice(0, 10)
-  for (const topic of selectedTopics.map(normalizeTopic)) {
-    if (topic && !topics.includes(topic)) topics.push(topic)
+  // Normalized keys drop a trailing s, so label selected topics as written.
+  const selectedNames = new Map<string, string>()
+  for (const selected of selectedTopics) {
+    const topic = normalizeTopic(selected)
+    if (!topic || topics.includes(topic)) continue
+    topics.push(topic)
+    selectedNames.set(topic, selected.toLowerCase().replace(/^emacs-/, ""))
   }
   return [
     { label: "All packages", topic: "", count: entries.length },
@@ -76,7 +83,7 @@ export function deriveCategories(
             ? "Major modes"
             : Object.hasOwn(acronyms, topic)
               ? (acronyms[topic] ?? topic)
-              : topic.charAt(0).toUpperCase() + topic.slice(1).replaceAll("-", " "),
+              : humanize(selectedNames.get(topic) ?? topic),
       topic,
       count: counts.get(topic) ?? 0,
     })),

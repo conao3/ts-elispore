@@ -1,5 +1,12 @@
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test } from "vite-plus/test"
-import { packageDescription, type PackagePageData, packageSummary } from "./package-page"
+import {
+  packageDescription,
+  PackagePage,
+  type PackagePageData,
+  packageSummary,
+} from "./package-page"
 
 const page = (name: string, summary: string, commands = 0): PackagePageData => ({
   details: {
@@ -61,4 +68,25 @@ test("does not install a package with its own macro", () => {
   expect(packageDescription(page("leaf", "Macro"))).toBe(
     "Macro. Install leaf in Emacs with use-package.",
   )
+})
+
+const render = (data: PackagePageData) => renderToStaticMarkup(createElement(PackagePage, data))
+
+test("shows an archive example that does not use the package's own macro", () => {
+  expect(render(page("a", "Macro"))).toContain("(use-package a\n  :ensure t)")
+  expect(render(page("leaf", "Macro"))).toContain("(use-package leaf\n  :ensure t)")
+  const html = render(page("use-package", "Macro"))
+  expect(html).toContain("(leaf use-package\n  :ensure t)")
+  expect(html).not.toContain("(use-package use-package")
+})
+
+const withLicense = (license: string | null) => {
+  const data = page("a", "Macro")
+  return render({ ...data, entry: { ...data.entry, license } })
+}
+
+test("shows the license only when it is known", () => {
+  expect(withLicense("MIT")).toContain("<dt>License</dt><dd>MIT</dd>")
+  expect(withLicense("NOASSERTION")).not.toContain("<dt>License</dt>")
+  expect(withLicense(null)).not.toContain("<dt>License</dt>")
 })

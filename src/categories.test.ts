@@ -60,6 +60,21 @@ test("appends selected rare, generic, and unknown topics without duplicates", ()
   ])
 })
 
+test("labels selected topics as written while keeping normalized keys and counts", () => {
+  const entries = [
+    ...Array.from({ length: 10 }, (_, i) => ({ topics: [`topic-${i}`, `topic-${i}-extra`] })),
+    ...Array.from({ length: 10 }, (_, i) => ({ topics: [`topic-${i}`] })),
+    { topics: ["macos"] },
+  ]
+  expect(
+    deriveCategories(entries, ["macos", "Emacs-Key-Bindings", "topic-1s", "lsps"]).slice(11),
+  ).toEqual([
+    { label: "Macos", topic: "maco", count: 1 },
+    { label: "Key bindings", topic: "key-binding", count: 0 },
+    { label: "LSP", topic: "lsp", count: 0 },
+  ])
+})
+
 test("merges topic variants and counts each repository once", () => {
   expect(
     deriveCategories(
