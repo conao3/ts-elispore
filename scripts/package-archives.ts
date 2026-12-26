@@ -14,7 +14,12 @@ import { assertNoExcessiveShrinkage } from "./github-graphql.ts"
 const MAX_SKIPPED_RECORDS = 5
 const MAX_FETCH_RETRIES = 3
 
-const recordSchema = archivePackageSchema.extend({ recipe: melpaRecipeSchema.optional() })
+const version = z.array(z.int()).min(1)
+const requirement = z.tuple([packageNameSchema, version])
+const recordSchema = archivePackageSchema.extend({
+  recipe: melpaRecipeSchema.optional(),
+  requires: z.array(requirement).optional(),
+})
 export type ArchiveRecord = z.infer<typeof recordSchema>
 export const archiveSnapshot = "examples/package-archives.jsonl.gz"
 export const archiveUrls = {
@@ -23,11 +28,11 @@ export const archiveUrls = {
   "nongnu-elpa": "https://elpa.nongnu.org/nongnu/",
 }
 
-const version = z.array(z.number().int())
 const melpaRecipeValueSchema = melpaRecipeSchema.omit({ name: true })
 const melpaReleaseValueSchema = z.object({
   desc: z.string().nullable().optional(),
   ver: version,
+  deps: z.record(packageNameSchema, version).nullish(),
   props: z.object({ url: z.string().optional() }).nullish(),
 })
 
@@ -112,6 +117,7 @@ export function parseMelpa(recipes: unknown, archive: unknown): ArchiveRecord[] 
       source: "melpa",
       summary: release?.desc ?? undefined,
       version: release?.ver.join("."),
+      requires: release && Object.entries(release.deps ?? {}),
       url:
         safeUrl(upstream) ??
         safeUrl(release?.props?.url) ??
@@ -172,7 +178,9 @@ export function readData(input: string) {
 const elpaRecord = z.tuple([
   packageNameSchema,
   z.literal("."),
-  z.tuple([version, z.unknown(), z.string(), z.string()]).rest(z.unknown()),
+  z
+    .tuple([version, z.union([z.literal("nil"), z.array(requirement)]), z.string(), z.string()])
+    .rest(z.unknown()),
 ])
 
 export function parseElpa(input: string, source: "gnu-elpa" | "nongnu-elpa"): ArchiveRecord[] {
@@ -193,7 +201,7 @@ export function parseElpa(input: string, source: "gnu-elpa" | "nongnu-elpa"): Ar
       }
       continue
     }
-    const [name, , [numbers, , summary, , properties]] = parsedEntry.data
+    const [name, , [numbers, deps, summary, , properties]] = parsedEntry.data
     const address = Array.isArray(properties)
       ? properties.find((field: unknown) => Array.isArray(field) && field[0] === ":url")
       : undefined
@@ -204,6 +212,7 @@ export function parseElpa(input: string, source: "gnu-elpa" | "nongnu-elpa"): Ar
       source,
       summary,
       version: numbers.join("."),
+      requires: deps === "nil" ? [] : deps,
       url: safeUrl(url) ?? `${archiveUrls[source]}${encodeURIComponent(name)}.html`,
       gitUrl: knownGitUrl(url),
     })

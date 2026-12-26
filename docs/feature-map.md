@@ -48,3 +48,10 @@ The URL has neither `q` nor `sort` in the initial state (`-archived:true`, sorte
 | Mobile filter dialog, 390px layout, light and dark themes       | `browser`                                                                      |
 | Catalog merge and snapshot refresh                              | `catalog-import.test.ts`, `catalog-refresh.test.ts`, `github-metadata.test.ts` |
 | Package pages of the tools site                                 | `package-page.test.ts`, `scripts/check-tools-dist.mjs`                         |
+
+## Catalog analysis
+
+| Feature                                                                       | Implementation                                                     | Tests                                                        |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------ |
+| Archive requirements, dependency paths and downstream impact by Emacs version | `scripts/package-archives.ts`, `scripts/explain-installability.ts` | `package-archives.test.ts`, `explain-installability.test.ts` |
+| Catalog source keys, elsmith batch checks and per-package SARIF summaries     | `checks.ts`, `scripts/scan-elsmith.ts`                             | `checks.test.ts`, `scan-elsmith.test.ts`                     |

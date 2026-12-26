@@ -66,7 +66,7 @@ export function mergeCatalog(
     insert({ ...entry, sources: ["github"] }, `github/${entry.name}`)
   }
   const sourceOrder = ["melpa", "gnu-elpa", "nongnu-elpa"]
-  for (const { recipe, ...pkg } of packages.toSorted(
+  for (const { recipe, requires: _requires, ...pkg } of packages.toSorted(
     (a, b) =>
       sourceOrder.indexOf(a.source) - sourceOrder.indexOf(b.source) ||
       a.name.localeCompare(b.name, "en"),

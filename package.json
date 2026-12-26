@@ -8,6 +8,8 @@
     "build": "vp build",
     "build:tools": "ELISPORE_SITE=tools vp build && node scripts/check-tools-dist.mjs",
     "catalog": "node scripts/catalog.ts && vp fmt public/catalog.json",
+    "explain-installability": "node scripts/explain-installability.ts",
+    "scan-elsmith": "node scripts/scan-elsmith.ts",
     "checks": "node scripts/checks.ts",
     "details": "node scripts/package-details.ts"
   },

@@ -177,6 +177,48 @@ stderr, and a malformed recipe stops the run with a nonzero exit code. To update
 review the generated data, replace the tree in `examples/melpa/` and regenerate the Lisp directory
 snapshot. The regular catalog refresh updates archive membership independently of these files.
 
+### Explain installability
+
+Run from the repository root with the checked-in archive snapshot.
+
+```sh
+pnpm run explain-installability magit
+pnpm run explain-installability compat --emacs 28.2 --emacs 30.1 --bump 30.1
+```
+
+The JSON report defaults to Emacs 27.2, 28.2, 29.4 and 30.1. It checks transitive
+`Package-Requires` against the highest numeric release of each name in the snapshot.
+Ties use the first archive record. A cycle is satisfied when all its requirements
+are met. Each blocked target includes one dependency path and the failing constraint.
+Missing releases and unknown requirements block the check. Run
+`node scripts/package-archives.ts` to refresh the snapshot from the archives.
+
+Use `--builtins FILE` for libraries supplied by the target Emacs, for example
+`{"28.2":{"json":"1.5","seq":"2.23"}}`. A sufficient bundled version satisfies
+that dependency directly. By default only Emacs itself is supplied.
+`--bump VERSION` adds an Emacs minimum to the named archive release. Compare
+`installable` with `bump.installable` and inspect `bump.impacted` for downstream
+packages that lose installability and the paths through which they depend on it.
+
+### Scan local catalog sources
+
+Install [elsmith](https://github.com/conao3/rust-elsmith) on PATH and unpack
+package sources beneath a local directory using the catalog checker keys.
+Examples include `sources/melpa/magit/`, `sources/gnu-elpa/compat/`,
+`sources/nongnu-elpa/adoc-mode/` and `sources/github/OWNER/REPO/`.
+
+```sh
+pnpm run scan-elsmith sources quality.sarif
+```
+
+The scanner reads the merged catalog and runs `elsmith --output json check check-file`
+on each local `.el` file with its package directory as the workspace root.
+Each successful package produces one SARIF 2.1.0 run. Its properties contain the
+package key, file count, warning and error counts and totals by rule. Locations
+are relative to the source root. Top-level properties list missing directories and
+package failures separately. Missing directories allow partial scans. A failed
+package or zero successful scans sets exit status 1. Findings alone exit 0.
+
 ## Deployment
 
 The tools site at `https://s.conao3.com/tools/elispore/` is served by Cloudflare Worker `elispore-tools` in `wrangler.tools.jsonc`. `pnpm run build:tools` builds it into `dist-tools/`: the same search plus a static page for each package that is both widely used and documented in its source.

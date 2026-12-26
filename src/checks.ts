@@ -62,8 +62,7 @@ export function needsGithubRepositoryCheck(entry: Entry): boolean {
   )
 }
 
-export function entryChecks(entry: Entry, report: Checks | null): PackageCheck[] {
-  if (!report) return []
+export function checkPackages(entry: Entry) {
   const packages: { source: Source; name: string; key: string }[] = []
   if (entry.archives?.length) {
     for (const { source, name } of entry.archives) {
@@ -73,7 +72,12 @@ export function entryChecks(entry: Entry, report: Checks | null): PackageCheck[]
   if (needsGithubRepositoryCheck(entry)) {
     packages.push({ source: "github", name: entry.name, key: `github/${entry.name}` })
   }
-  return [...new Map(packages.map((pkg) => [pkg.key, pkg])).values()].flatMap((pkg) => {
+  return [...new Map(packages.map((pkg) => [pkg.key, pkg])).values()]
+}
+
+export function entryChecks(entry: Entry, report: Checks | null): PackageCheck[] {
+  if (!report) return []
+  return checkPackages(entry).flatMap((pkg) => {
     const result = report.results[pkg.key]
     return result ? [{ ...pkg, ...result }] : []
   })
