@@ -43,6 +43,7 @@ jobs:
         run: nix develop --command pnpm run checks --max-error-rate 0.05 ${{ env.CHECKS == 'all' && '--force' || '' }}
       - run: nix develop --command pnpm exec vp run check
       - run: nix develop --command pnpm run build
+      - run: nix develop --command pnpm run build:tools
       - name: Commit refreshed metadata
         id: commit
         run: |

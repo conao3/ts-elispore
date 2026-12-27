@@ -8,7 +8,7 @@ import {
   readPackageDetails,
 } from "../scripts/package-details"
 import { catalogSchema, type Entry } from "./catalog"
-import { isPopular, isSubstantial, versionDate } from "./package-details"
+import { catalogPackages, isPopular, isSubstantial, versionDate } from "./package-details"
 import { relatedPosts } from "./related-posts"
 
 const root = fileURLToPath(new URL("..", import.meta.url))
@@ -103,6 +103,21 @@ test("links articles by an explicit list", () => {
   expect(relatedPosts("vertico").covered).toBe(true)
   expect(relatedPosts("constructor").covered).toBe(false)
   expect(relatedPosts("rust-ts-mode").posts[0]?.url).toContain("092152")
+})
+
+test("builds pages only for details still in the catalog", () => {
+  const catalogEntries = [
+    entry(1, { name: "kept", source: "melpa", version: "1" }),
+    entry(2, { name: "other", source: "gnu-elpa", version: "1" }),
+  ]
+  const pageDetails = [
+    { source: "melpa", name: "kept" },
+    { source: "gnu-elpa", name: "kept" },
+    { source: "melpa", name: "dropped" },
+  ]
+  expect(catalogPackages(pageDetails, catalogEntries).map((page) => page.details)).toEqual([
+    { source: "melpa", name: "kept" },
+  ])
 })
 
 test("every committed page has a catalog entry and enough text", () => {

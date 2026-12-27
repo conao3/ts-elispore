@@ -5,6 +5,7 @@ import { publishedCatalog } from "./scripts/catalog-import.ts"
 import { readPackageDetails } from "./scripts/package-details.ts"
 import { catalogSchema } from "./src/catalog.ts"
 import { checksSchema } from "./src/checks.ts"
+import { catalogPackages } from "./src/package-details.ts"
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 
@@ -156,7 +157,12 @@ function packagePages(): Plugin {
     resolveId: (source) => (source === id ? `\0${id}` : undefined),
     load(resolved) {
       if (resolved !== `\0${id}`) return undefined
-      const names = tools ? readPackageDetails(process.cwd()).map(({ name }) => name) : []
+      const names = tools
+        ? catalogPackages(
+            readPackageDetails(process.cwd()),
+            catalogSchema.parse(JSON.parse(publishedCatalog(process.cwd()))).entries,
+          ).map(({ details }) => details.name)
+        : []
       return `export const packagePages = ${JSON.stringify(names)}`
     },
   }

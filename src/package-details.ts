@@ -1,5 +1,5 @@
 import * as z from "zod"
-import { archiveSourceSchema, packageNameSchema } from "./catalog.ts"
+import { archiveSourceSchema, packageNameSchema, type Entry } from "./catalog.ts"
 
 const definition = z.tuple([z.string().min(1), z.string()])
 
@@ -25,6 +25,20 @@ export const packageDetailsSchema = extractedSchema.extend({
   keywords: z.array(z.string()),
 })
 export type PackageDetails = z.infer<typeof packageDetailsSchema>
+
+/** Details that have a catalog entry, with the entry that supplies their page metadata. */
+export function catalogPackages<T extends { source: string; name: string }>(
+  details: T[],
+  entries: Entry[],
+): { details: T; entry: Entry }[] {
+  const byPackage = new Map<string, Entry>()
+  for (const entry of entries)
+    for (const pkg of entry.archives ?? []) byPackage.set(`${pkg.source}/${pkg.name}`, entry)
+  return details.flatMap((detail) => {
+    const entry = byPackage.get(`${detail.source}/${detail.name}`)
+    return entry ? [{ details: detail, entry }] : []
+  })
+}
 
 export function isPopular(pkg: { stars?: number; downloads?: number; dependentCount: number }) {
   return (pkg.stars ?? 0) >= 200 || (pkg.downloads ?? 0) >= 50_000 || pkg.dependentCount >= 5

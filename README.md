@@ -105,7 +105,7 @@ Keep copy sparse; avoid promotional heroes, eyebrow labels and routine active-st
 Search uses 100 results per page and excludes forks. IDs are deduplicated; batched GraphQL tree checks require an `.el` file at the root or directly inside `lisp/`. Exclusions remove flagged forks, `mirror`/`style-guide`/`styleguide` topics, common configuration distributions, `awesome-*` lists and repositories named `emacs` or `remacs`. When a repository holds a single library besides generated and test files, the catalog keeps its name as `packageName`, and installation examples use it instead of the repository name if no archive publishes the package. This is a bounded discovery heuristic, not an installation guarantee; upstream documentation determines compatibility.
 
 The `Refresh metadata` workflow refreshes discovery and the three official archives daily, validates
-and builds the site, and commits the snapshots to `master`. When it pushes a commit, the same run
+and builds both sites, and commits the snapshots to `master`. When it pushes a commit, the same run
 calls the `Deploy tools site` workflow on that commit, so the refreshed data reaches
 `https://s.conao3.com/tools/elispore/` without a separate step; a run that changes no data deploys
 nothing. Archive refresh needs no credentials:

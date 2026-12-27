@@ -2,11 +2,11 @@ import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import type * as z from "zod"
 import { About } from "./about"
-import type { catalogSchema, Entry } from "./catalog"
+import type { catalogSchema } from "./catalog"
 import type { Checks } from "./checks"
 import { Header } from "./components/header"
 import { Footer } from "./footer"
-import { versionDate, type PackageDetails } from "./package-details"
+import { catalogPackages, versionDate, type PackageDetails } from "./package-details"
 import {
   packageDescription,
   PackageIndex,
@@ -117,13 +117,9 @@ function sitemap(urls: { url: string; date?: string }[]): string {
 export function renderSite(input: SiteInput): Map<string, string> {
   const files = new Map<string, string>()
   const home = input.origin + base
-  const byPackage = new Map<string, Entry>()
-  for (const entry of input.catalog.entries)
-    for (const pkg of entry.archives ?? []) byPackage.set(`${pkg.source}/${pkg.name}`, entry)
-  const pages: PackagePageData[] = input.details.flatMap((details) => {
-    const entry = byPackage.get(`${details.source}/${details.name}`)
-    return entry ? [{ details, entry, checks: input.checks }] : []
-  })
+  const pages: PackagePageData[] = catalogPackages(input.details, input.catalog.entries).map(
+    ({ details, entry }) => ({ details, entry, checks: input.checks }),
+  )
 
   for (const page of pages) {
     const { details, entry } = page
