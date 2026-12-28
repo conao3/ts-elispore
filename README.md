@@ -33,13 +33,13 @@ source:melpa license:gpl-3.0 pushed:>2025-01-01 leaf
 
 `elispore` merges package metadata across four registries so you can check name availability, maintainers, licenses, and recent activity in one query:
 
-| Qualifier | Purpose | Example |
-| --- | --- | --- |
-| `source:` | Filter by package archive or host (`melpa`, `gnu`, `nongnu`, `github`) | `source:melpa` |
-| `user:` | Filter by author or repository owner | `user:conao3` |
-| `topic:` | Match GitHub topics and package keywords | `topic:org-mode` |
-| `license:` | Filter by SPDX license identifier | `license:gpl-3.0` |
-| `pushed:` | Filter by last push date | `pushed:>2025-01-01` |
+| Qualifier  | Purpose                                                                | Example              |
+| ---------- | ---------------------------------------------------------------------- | -------------------- |
+| `source:`  | Filter by package archive or host (`melpa`, `gnu`, `nongnu`, `github`) | `source:melpa`       |
+| `user:`    | Filter by author or repository owner                                   | `user:conao3`        |
+| `topic:`   | Match GitHub topics and package keywords                               | `topic:org-mode`     |
+| `license:` | Filter by SPDX license identifier                                      | `license:gpl-3.0`    |
+| `pushed:`  | Filter by last push date                                               | `pushed:>2025-01-01` |
 
 ### Rust checker and Lean 4 policy
 
