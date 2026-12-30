@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 import { publishedCatalog } from "./scripts/catalog-import.ts"
 import { readPackageDetails } from "./scripts/package-details.ts"
+import { adsenseHead } from "./src/adsense.ts"
 import { catalogSchema } from "./src/catalog.ts"
 import { checksSchema } from "./src/checks.ts"
 import { catalogPackages } from "./src/package-details.ts"
@@ -163,7 +164,7 @@ function packagePages(): Plugin {
             catalogSchema.parse(JSON.parse(publishedCatalog(process.cwd()))).entries,
           ).map(({ details }) => details.name)
         : []
-      return `export const packagePages = ${JSON.stringify(names)}`
+      return `export const packagePages = ${JSON.stringify(names)}\nexport const hasPackagePages = ${names.length > 0}`
     },
   }
 }
@@ -184,7 +185,8 @@ function toolsSite(): Plugin {
     transformIndexHtml: (html) =>
       html
         .replaceAll(productionUrl, siteUrl)
-        .replaceAll("Elispore | Emacs packages on GitHub", "Emacs package search | Elispore"),
+        .replaceAll("Elispore | Emacs packages on GitHub", "Emacs package search | Elispore")
+        .replace("</head>", () => `${adsenseHead}\n  </head>`),
     writeBundle(_, bundle) {
       const files = Object.values(bundle)
       const entry = files.find((file) => file.type === "chunk" && file.name === "package")
@@ -234,6 +236,9 @@ function toolsSite(): Plugin {
           read("_headers")
             .replaceAll(productionUrl, siteUrl)
             .replaceAll(/^\//gm, toolsBase)
+            .split("\n")
+            .filter((line) => !line.trimStart().startsWith("Content-Security-Policy:"))
+            .join("\n")
             .concat(
               ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "icon.jpg"]
                 .map(

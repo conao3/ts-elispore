@@ -37,8 +37,28 @@ for (const file of pages) {
   }
   if (file === "404.html") {
     assert.match(html, /<meta name="robots" content="noindex" \/>/)
+    assert.ok(!html.includes("adsbygoogle"), "404.html has no adsbygoogle")
+    assert.ok(!html.includes("ca-pub-"), "404.html has no ad client")
     continue
   }
+  assert.equal(
+    one(html, /<meta name="google-adsense-account" content="(ca-pub-6967466971667895)" \/>/g, file),
+    "ca-pub-6967466971667895",
+  )
+  assert.equal(
+    one(
+      html,
+      /(<script async src="https:\/\/pagead2\.googlesyndication\.com\/pagead\/js\/adsbygoogle\.js\?client=ca-pub-6967466971667895" crossorigin="anonymous"><\/script>)/g,
+      file,
+    ),
+    '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6967466971667895" crossorigin="anonymous"></script>',
+  )
+  assert.equal(one(html, /data-ad-slot="(9347400490)"/g, file), "9347400490")
+  assert.equal(one(html, />\s*(Advertisements)\s*</g, file), "Advertisements")
+  assert.equal(
+    one(html, /href="(https:\/\/s\.conao3\.com\/en\/privacy\/)"/g, file),
+    "https://s.conao3.com/en/privacy/",
+  )
   const url =
     origin +
     base +
@@ -76,9 +96,9 @@ const listed = parts.flatMap((part) => locations(part.slice((origin + base).leng
 assert.equal(new Set(listed).size, listed.length)
 assert.deepEqual(new Set(listed), new Set(seen.canonical.keys()))
 assert.ok(!existsSync(join(dist, "robots.txt")))
-const rules = read("_headers")
-  .split("\n")
-  .filter((line) => /^\S/.test(line))
+const headers = read("_headers")
+assert.ok(!/Content-Security-Policy/i.test(headers), "_headers has no Content-Security-Policy")
+const rules = headers.split("\n").filter((line) => /^\S/.test(line))
 assert.ok(rules.length > 0 && rules.every((rule) => rule.startsWith(base)))
 assert.ok(names.length < 20_000, "Workers Static Assets accepts 20,000 files on the free plan")
 console.log(`${listed.length} pages, ${links} local links and ${names.length} files checked`)

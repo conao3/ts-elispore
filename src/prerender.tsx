@@ -2,6 +2,8 @@ import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import type * as z from "zod"
 import { About } from "./about"
+import { AdSlot } from "./ad-slot"
+import { adsenseHead } from "./adsense"
 import type { catalogSchema } from "./catalog"
 import type { Checks } from "./checks"
 import { Header } from "./components/header"
@@ -82,6 +84,7 @@ function document(
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@conao_3" />
     <meta name="twitter:creator" content="@conao_3" />
+    ${adsenseHead}
     <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": page.graph }).replaceAll("<", "\\u003c")}</script>
     ${input.styles.map((href) => `<link rel="stylesheet" href="${href}" />`).join("\n    ")}
     ${input.scripts.map((src) => `<script type="module" src="${src}"></script>`).join("\n    ")}
@@ -201,6 +204,7 @@ export function renderSite(input: SiteInput): Map<string, string> {
       <>
         <Header packageCount={0} refreshedDate="" page="about" />
         <About checksState={{ status: "ready", data: input.checks }} />
+        <AdSlot />
         <Footer />
       </>,
     ),

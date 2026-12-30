@@ -1,4 +1,4 @@
-import { packagePages } from "virtual:package-pages"
+import { hasPackagePages, packagePages } from "virtual:package-pages"
 
 /** "/" on elispore.conao3.com and "/tools/elispore/" on s.conao3.com. */
 export const base = import.meta.env.BASE_URL
@@ -14,4 +14,4 @@ export function hasPackagePage(name: string): boolean {
   return withPage.has(name)
 }
 
-export const hasPackagePages = withPage.size > 0
+export { hasPackagePages }

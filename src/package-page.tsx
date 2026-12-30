@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react"
+import { AdSlot } from "./ad-slot"
 import { sourceLabels, type Entry } from "./catalog"
 import { applicableRules, checkScore, type Checks, type PackageCheck } from "./checks"
 import { Header } from "./components/header"
@@ -284,6 +285,7 @@ function Shell({ breadcrumb, children }: { breadcrumb: ReactNode; children: Reac
         {breadcrumb}
         <main>{children}</main>
       </div>
+      <AdSlot pushInline />
       <Footer />
     </>
   )
@@ -442,6 +444,7 @@ export function SearchPlaceholder({
           </p>
         </main>
       </div>
+      <AdSlot />
       <Footer />
     </>
   )

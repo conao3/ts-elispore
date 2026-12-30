@@ -125,6 +125,11 @@ export function Footer() {
                   GitHub (Apache-2.0)
                 </Link>
               </li>
+              <li>
+                <Link href="https://s.conao3.com/en/privacy/" target="_blank" rel="noopener">
+                  Privacy Policy
+                </Link>
+              </li>
             </ul>
           </div>
         </div>

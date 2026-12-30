@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from "react-aria-components"
 import { About } from "./about"
+import { AdSlot } from "./ad-slot"
 import { catalogSchema, sourceLabels, sourceSchema, type Entry } from "./catalog"
 import { countCatalogTopics, deriveCategories, deriveLicenseOptions } from "./categories"
 import { checksSchema, type ChecksState } from "./checks"
@@ -488,6 +489,7 @@ export function App() {
           </main>
         </div>
       )}
+      <AdSlot />
       <Footer />
     </>
   )
