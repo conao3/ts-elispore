@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
 import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react"
 import {
   Button,
@@ -36,6 +36,7 @@ import {
 } from "./query"
 import { base } from "./site"
 import { isSortOrder, readSearchState, writeSearchState } from "./search-state"
+import { matchingPackage } from "./snippet"
 import { normalizeTopic } from "./topics"
 
 export function App() {
@@ -164,10 +165,24 @@ export function App() {
     return () => removeEventListener("keydown", key)
   }, [mobileFilters])
 
+  const parsed = useMemo(() => {
+    try {
+      return { filters: parseQuery(query), error: "" }
+    } catch (error) {
+      return {
+        filters: [],
+        error: error instanceof Error ? error.message : "Invalid query",
+      }
+    }
+  }, [query])
+
+  const deferredQuery = useDeferredValue(query)
+  const deferredSort = useDeferredValue(sort)
+
   const state = useMemo(() => {
     try {
-      const filters = parseQuery(query)
-      return { filters, results: searchEntries(entries, filters, sort), error: "" }
+      const filters = parseQuery(deferredQuery)
+      return { filters, results: searchEntries(entries, filters, deferredSort), error: "" }
     } catch (error) {
       return {
         filters: [],
@@ -175,25 +190,29 @@ export function App() {
         error: error instanceof Error ? error.message : "Invalid query",
       }
     }
-  }, [entries, query, sort])
+  }, [entries, deferredQuery, deferredSort])
 
-  const rawTopics = useMemo(
-    () => state.filters.filter((filter) => filter.key === "topic").map((filter) => filter.value),
-    [state.filters],
-  )
+  const rawTopicsKey = parsed.filters
+    .filter((filter) => filter.key === "topic")
+    .map((filter) => filter.value)
+    .join("\0")
+  const rawTopics = useMemo(() => (rawTopicsKey ? rawTopicsKey.split("\0") : []), [rawTopicsKey])
   const topics = useMemo(() => rawTopics.map(normalizeTopic), [rawTopics])
-  const licenses = useMemo(
-    () => state.filters.filter((filter) => filter.key === "license").map((filter) => filter.value),
-    [state.filters],
-  )
-  const pushed = useMemo(
-    () => state.filters.filter((filter) => filter.key === "pushed").map((filter) => filter.value),
-    [state.filters],
-  )
-  const sources = useMemo(
-    () => state.filters.filter((filter) => filter.key === "source").map((filter) => filter.value),
-    [state.filters],
-  )
+  const licensesKey = parsed.filters
+    .filter((filter) => filter.key === "license")
+    .map((filter) => filter.value)
+    .join("\0")
+  const licenses = useMemo(() => (licensesKey ? licensesKey.split("\0") : []), [licensesKey])
+  const pushedKey = parsed.filters
+    .filter((filter) => filter.key === "pushed")
+    .map((filter) => filter.value)
+    .join("\0")
+  const pushed = useMemo(() => (pushedKey ? pushedKey.split("\0") : []), [pushedKey])
+  const sourcesKey = parsed.filters
+    .filter((filter) => filter.key === "source")
+    .map((filter) => filter.value)
+    .join("\0")
+  const sources = useMemo(() => (sourcesKey ? sourcesKey.split("\0") : []), [sourcesKey])
   const querySegments = useMemo(() => highlightQuery(query), [query])
 
   const topicCounts = useMemo(() => countCatalogTopics(entries), [entries])
@@ -208,35 +227,64 @@ export function App() {
   }, [entries])
   const licenseOptions = useMemo(() => deriveLicenseOptions(entries), [entries])
 
-  const includeArchived = !state.filters.some(
+  const includeArchived = !parsed.filters.some(
     ({ key, value }) => key === "archived" && value === "false",
   )
-  const includeForks = !state.filters.some(({ key, value }) => key === "fork" && value === "false")
+  const includeForks = !parsed.filters.some(({ key, value }) => key === "fork" && value === "false")
 
-  function handleQueryEditFailure() {
-    if (mobileFilters && mobileEditQueryButton.current) {
+  const mobileFiltersRef = useRef(mobileFilters)
+  mobileFiltersRef.current = mobileFilters
+
+  const handleQueryEditFailure = useCallback(() => {
+    if (mobileFiltersRef.current && mobileEditQueryButton.current) {
       mobileEditQueryButton.current.scrollIntoView({ block: "nearest" })
       mobileEditQueryButton.current.focus()
     } else {
       input.current?.focus()
     }
-  }
+  }, [])
 
-  function qualify(key: string, value: string, append = false) {
-    try {
-      setQuery(setQualifier(query, key, value, append))
-    } catch {
-      handleQueryEditFailure()
-    }
-  }
+  const qualify = useCallback(
+    (key: string, value: string, append = false) => {
+      setQuery((current) => {
+        try {
+          return setQualifier(current, key, value, append)
+        } catch {
+          handleQueryEditFailure()
+          return current
+        }
+      })
+    },
+    [handleQueryEditFailure],
+  )
 
-  function updateSelectedQualifiers(key: string, values: string[]) {
-    try {
-      setQuery(setSelectedQualifiers(query, key, values))
-    } catch {
-      handleQueryEditFailure()
-    }
-  }
+  const updateSelectedQualifiers = useCallback(
+    (key: string, values: string[]) => {
+      setQuery((current) => {
+        try {
+          return setSelectedQualifiers(current, key, values)
+        } catch {
+          handleQueryEditFailure()
+          return current
+        }
+      })
+    },
+    [handleQueryEditFailure],
+  )
+
+  const clearQuery = useCallback(() => setQuery(""), [])
+  const handleOwner = useCallback((owner: string) => qualify("user", owner, true), [qualify])
+  const handleTopic = useCallback((topic: string) => qualify("topic", topic, true), [qualify])
+  const toggleOpen = useCallback((name: string, open: boolean) => {
+    setOpenNames((current) => {
+      const target = name.toLowerCase()
+      const exists = current.some((existing) => existing.toLowerCase() === target)
+      if (exists === open) return current
+      return open
+        ? [...current, name]
+        : current.filter((existing) => existing.toLowerCase() !== target)
+    })
+  }, [])
 
   const filters = (
     <SidebarFilters
@@ -249,10 +297,10 @@ export function App() {
       pushed={pushed}
       includeArchived={includeArchived}
       includeForks={includeForks}
-      query={query}
+      hasQuery={query !== ""}
       onQualify={qualify}
       onSetSelectedQualifiers={updateSelectedQualifiers}
-      onClearAll={() => setQuery("")}
+      onClearAll={clearQuery}
     />
   )
 
@@ -304,7 +352,7 @@ export function App() {
               aria-label="Search packages"
               value={query}
               onChange={setQuery}
-              isInvalid={Boolean(state.error)}
+              isInvalid={Boolean(parsed.error)}
             >
               <Search size={18} />
               <div className="query-field">
@@ -324,7 +372,7 @@ export function App() {
                   ref={input}
                   id="query"
                   type="search"
-                  aria-invalid={Boolean(state.error)}
+                  aria-invalid={Boolean(parsed.error)}
                   aria-describedby="query-status"
                   placeholder="Search packages or user:minad topic:completion"
                   onScroll={syncQueryScroll}
@@ -337,10 +385,10 @@ export function App() {
             </SearchField>
             <p
               id="query-status"
-              className={`query-status${state.error ? " query-error" : ""}`}
-              role={state.error ? "alert" : "status"}
+              className={`query-status${parsed.error ? " query-error" : ""}`}
+              role={parsed.error ? "alert" : "status"}
             >
-              {state.error}
+              {parsed.error}
             </p>
             {!loading && !loadError && prefix && (
               <div className="prefix-status">
@@ -400,9 +448,9 @@ export function App() {
                             </Button>
                           </div>
                           <div className="sheet-content">
-                            {state.error && (
+                            {parsed.error && (
                               <div className="sheet-error" role="alert">
-                                <p>{state.error}</p>
+                                <p>{parsed.error}</p>
                                 <div className="sheet-error-actions">
                                   <Button
                                     ref={mobileEditQueryButton}
@@ -414,7 +462,7 @@ export function App() {
                                   >
                                     Edit search query
                                   </Button>
-                                  <Button className="clear" onPress={() => setQuery("")}>
+                                  <Button className="clear" onPress={clearQuery}>
                                     Clear all filters
                                   </Button>
                                 </div>
@@ -427,12 +475,12 @@ export function App() {
                               className="show-results"
                               onPress={() => {
                                 close()
-                                if (state.error) {
+                                if (parsed.error) {
                                   requestAnimationFrame(() => input.current?.focus())
                                 }
                               }}
                             >
-                              {state.error
+                              {parsed.error
                                 ? "Edit search query"
                                 : `Show ${state.results.length.toLocaleString("en")} packages`}
                             </Button>
@@ -499,20 +547,11 @@ export function App() {
                         key={entry.id}
                         entry={entry}
                         checks={checks}
-                        filters={state.filters}
+                        preferredPackage={matchingPackage(entry, state.filters)}
                         opened={openSet.has(entry.name.toLowerCase())}
-                        onOpen={(open) =>
-                          setOpenNames((current) => {
-                            const target = entry.name.toLowerCase()
-                            const exists = current.some((name) => name.toLowerCase() === target)
-                            if (exists === open) return current
-                            return open
-                              ? [...current, entry.name]
-                              : current.filter((name) => name.toLowerCase() !== target)
-                          })
-                        }
-                        onOwner={(owner) => qualify("user", owner, true)}
-                        onTopic={(topic) => qualify("topic", topic, true)}
+                        onToggleOpen={toggleOpen}
+                        onOwner={handleOwner}
+                        onTopic={handleTopic}
                       />
                     ))}
                   </div>

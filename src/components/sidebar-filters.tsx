@@ -1,3 +1,4 @@
+import { memo } from "react"
 import {
   Button,
   Checkbox,
@@ -12,7 +13,7 @@ import { sourceLabels, type Source } from "../catalog"
 import type { deriveCategories } from "../categories"
 import { oneYearAgoDate } from "../presentation"
 
-export function SidebarFilters({
+export const SidebarFilters = memo(function SidebarFilters({
   categories,
   topics,
   sources,
@@ -22,7 +23,7 @@ export function SidebarFilters({
   pushed,
   includeArchived,
   includeForks,
-  query,
+  hasQuery,
   onQualify,
   onSetSelectedQualifiers,
   onClearAll,
@@ -36,7 +37,7 @@ export function SidebarFilters({
   pushed: string[]
   includeArchived: boolean
   includeForks: boolean
-  query: string
+  hasQuery: boolean
   onQualify: (key: string, value: string, append?: boolean) => void
   onSetSelectedQualifiers: (key: string, values: string[]) => void
   onClearAll: () => void
@@ -120,7 +121,7 @@ export function SidebarFilters({
           Include forks
         </Checkbox>
       </fieldset>
-      {query === "" ? (
+      {!hasQuery ? (
         <TooltipTrigger delay={0}>
           <Focusable>
             <span className="disabled-trigger" tabIndex={0}>
@@ -140,4 +141,4 @@ export function SidebarFilters({
       )}
     </div>
   )
-}
+})

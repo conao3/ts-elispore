@@ -46,10 +46,11 @@ function packageSymbol(name: string): string {
 export function installationExample(
   entry: Entry,
   format: SnippetFormat,
-  filters: Filter[],
+  filtersOrName: Filter[] | string,
   method: SnippetMethod,
 ) {
-  const name = matchingPackage(entry, filters)
+  const name =
+    typeof filtersOrName === "string" ? filtersOrName : matchingPackage(entry, filtersOrName)
   const sameName = (pkg: { name: string }) => pkg.name.toLowerCase() === name.toLowerCase()
   const archives = entry.archives?.filter(sameName) ?? []
   const elpa = archives.filter((pkg) => pkg.source !== "melpa")

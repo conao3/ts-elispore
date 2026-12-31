@@ -109,6 +109,7 @@ export function buildAboutHtml(indexHtml: string): string {
       'link[rel="canonical"]',
       () => `<link rel="canonical" href="${escapeHtml(aboutUrl)}" />`,
     )
+    updated = updated.replace(/\s*<link\s+rel="preload"\s+href="[^"]*catalog\.json"[^>]*>/g, "")
     updated = replaceExactCount(
       updated,
       /<meta\s+property="og:(title|type|url|image|image:alt|description)"[^>]*>/g,
@@ -185,6 +186,8 @@ function toolsSite(): Plugin {
     transformIndexHtml: (html) =>
       html
         .replaceAll(productionUrl, siteUrl)
+        .replaceAll('href="/catalog.json"', `href="${toolsBase}catalog.json"`)
+        .replaceAll('href="/checks.json"', `href="${toolsBase}checks.json"`)
         .replaceAll("Elispore | Emacs packages on GitHub", "Emacs package search | Elispore")
         .replace("</head>", () => `${adsenseHead}\n  </head>`),
     writeBundle(_, bundle) {

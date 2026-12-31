@@ -1,3 +1,4 @@
+import { memo, useState, type ReactNode } from "react"
 import { ChevronDown, CircleAlert, CircleCheck, CircleX, Minus } from "lucide-react"
 import { Button, Disclosure, DisclosurePanel, Link } from "react-aria-components"
 import { sourceLabels } from "./catalog"
@@ -99,7 +100,34 @@ function RuleTable({
   )
 }
 
-export function PackageChecks({ packages, report }: { packages: PackageCheck[]; report: Checks }) {
+function LazyCheckGroup({
+  className,
+  label,
+  children,
+}: {
+  className: string
+  label: ReactNode
+  children: () => ReactNode
+}) {
+  const [expanded, setExpanded] = useState(false)
+  return (
+    <Disclosure className={className} isExpanded={expanded} onExpandedChange={setExpanded}>
+      <Button slot="trigger">
+        <ChevronDown size={12} aria-hidden="true" />
+        {label}
+      </Button>
+      <DisclosurePanel>{expanded ? children() : null}</DisclosurePanel>
+    </Disclosure>
+  )
+}
+
+export const PackageChecks = memo(function PackageChecks({
+  packages,
+  report,
+}: {
+  packages: PackageCheck[]
+  report: Checks
+}) {
   if (!packages.length) return null
   const checked = packages.filter((pkg) => pkg.error === undefined)
   const required = report.rules.filter(
@@ -170,36 +198,34 @@ export function PackageChecks({ packages, report }: { packages: PackageCheck[]; 
             <RuleTable rules={failing} packages={checked} label="Failing required checks" header />
           )}
           {passing.length > 0 && (
-            <Disclosure className="check-group">
-              <Button slot="trigger">
-                <ChevronDown size={12} aria-hidden="true" />
-                {passing.length} passing {passing.length === 1 ? "check" : "checks"}
-              </Button>
-              <DisclosurePanel>
+            <LazyCheckGroup
+              className="check-group"
+              label={`${passing.length} passing ${passing.length === 1 ? "check" : "checks"}`}
+            >
+              {() => (
                 <RuleTable
                   rules={passing}
                   packages={checked}
                   label="Passing required checks"
                   header={failing.length === 0}
                 />
-              </DisclosurePanel>
-            </Disclosure>
+              )}
+            </LazyCheckGroup>
           )}
           {advice.length > 0 ? (
-            <Disclosure className="check-group check-advice">
-              <Button slot="trigger">
-                <ChevronDown size={12} aria-hidden="true" />
-                melpazoid advice ({advice.length})
-              </Button>
-              <DisclosurePanel>
+            <LazyCheckGroup
+              className="check-group check-advice"
+              label={`melpazoid advice (${advice.length})`}
+            >
+              {() => (
                 <RuleTable
                   rules={advice}
                   packages={checked}
                   label="melpazoid advice"
                   header={false}
                 />
-              </DisclosurePanel>
-            </Disclosure>
+              )}
+            </LazyCheckGroup>
           ) : (
             <p className="check-advice-none">No melpazoid advice</p>
           )}
@@ -207,4 +233,4 @@ export function PackageChecks({ packages, report }: { packages: PackageCheck[]; 
       )}
     </section>
   )
-}
+})

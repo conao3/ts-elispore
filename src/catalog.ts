@@ -27,16 +27,16 @@ export function normalizeSafeUrl(
 }
 
 const webUrl = z
-  .url({ protocol: /^https?$/ })
+  .string()
   .refine(
     (value) => normalizeSafeUrl(value, ["https:", "http:"]) !== undefined,
-    "Web URL must not contain credentials.",
+    "Web URL must be a valid http(s) URL without credentials.",
   )
 const gitUrl = z
-  .url({ protocol: /^(https?|git|ssh)$/ })
+  .string()
   .refine(
     (value) => normalizeSafeUrl(value, ["https:", "http:", "git:", "ssh:"]) !== undefined,
-    "Git URL contains disallowed credentials.",
+    "Git URL must be a valid URL without disallowed credentials.",
   )
 const repositoryName = z.string().regex(/^[a-z0-9-]+\/[a-z0-9_.-]+$/i)
 export const archivePackageSchema = z.object({

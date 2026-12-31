@@ -225,11 +225,71 @@ export function inferredPackageName(entry: Entry): string {
 }
 
 export function packageNames(entry: Entry): string[] {
+  return entryIndex(entry).packageNames
+}
+
+type EntrySearchIndex = {
+  nameLower: string
+  hasSlash: boolean
+  ownerLower: string
+  hasRepository: boolean
+  licenseLower: string
+  languageLower: string
+  updatedDate: string | undefined
+  updatedMs: number
+  normalizedTopics: string[]
+  packageNames: string[]
+  packageNamesLower: string[]
+  haystack: string | null
+}
+
+const entryIndexCache = new WeakMap<Entry, EntrySearchIndex>()
+const nameCollator = new Intl.Collator("en")
+
+function entryIndex(entry: Entry): EntrySearchIndex {
+  const cached = entryIndexCache.get(entry)
+  if (cached) return cached
+  const nameLower = entry.name.toLowerCase()
+  const slash = nameLower.indexOf("/")
+  const ownerLower = slash === -1 ? nameLower : nameLower.slice(0, slash)
+  const hasRepository = slash !== -1 && slash < nameLower.length - 1
   const names = new Map<string, string>()
   for (const { name } of [...(entry.melpaRecipes ?? []), ...(entry.archives ?? [])]) {
-    if (!names.has(name.toLowerCase())) names.set(name.toLowerCase(), name)
+    const key = name.toLowerCase()
+    if (!names.has(key)) names.set(key, name)
   }
-  return names.size ? [...names.values()] : [inferredPackageName(entry)]
+  const resolvedNames = names.size ? [...names.values()] : [inferredPackageName(entry)]
+  const indexed: EntrySearchIndex = {
+    nameLower,
+    hasSlash: slash !== -1,
+    ownerLower,
+    hasRepository,
+    licenseLower: entry.license?.toLowerCase() ?? "",
+    languageLower: entry.language?.toLowerCase() ?? "",
+    updatedDate: entry.updated ? entry.updated.slice(0, 10) : undefined,
+    updatedMs: entry.updated ? Date.parse(entry.updated) : -Infinity,
+    normalizedTopics: entry.topics.map(normalizeTopic),
+    packageNames: resolvedNames,
+    packageNamesLower: resolvedNames.map((name) => name.toLowerCase()),
+    haystack: null,
+  }
+  entryIndexCache.set(entry, indexed)
+  return indexed
+}
+
+function entryHaystack(entry: Entry): string {
+  const indexed = entryIndex(entry)
+  if (indexed.haystack !== null) return indexed.haystack
+  indexed.haystack = [
+    entry.name,
+    entry.description,
+    ...entry.topics,
+    ...(entry.melpaRecipes?.map(({ name }) => name) ?? []),
+    ...(entry.archives?.map(({ name }) => name) ?? []),
+  ]
+    .join(" ")
+    .toLowerCase()
+  return indexed.haystack
 }
 
 function matchFilters(filters: Filter[]): (entry: Entry) => boolean {
@@ -247,31 +307,34 @@ function matchFilters(filters: Filter[]): (entry: Entry) => boolean {
       case "user":
       case "org":
         match = (entry) => {
-          const [owner, repository] = entry.name.toLowerCase().split("/")
+          const indexed = entryIndex(entry)
           return (
-            Boolean(repository) &&
-            owner === value &&
+            indexed.hasRepository &&
+            indexed.ownerLower === value &&
             (key === "user" || entry.ownerType === "Organization")
           )
         }
         break
       case "repo":
-        match = (entry) => entry.name.includes("/") && entry.name.toLowerCase() === value
+        match = (entry) => {
+          const indexed = entryIndex(entry)
+          return indexed.hasSlash && indexed.nameLower === value
+        }
         break
       case "package":
-        match = (entry) => packageNames(entry).some((name) => name.toLowerCase() === value)
+        match = (entry) => entryIndex(entry).packageNamesLower.includes(value)
         break
       case "source":
         match = (entry) => entry.sources?.some((source) => source === value) ?? false
         break
       case "topic": {
         const normalized = normalizeTopic(value)
-        match = (entry) => entry.topics.some((topic) => normalizeTopic(topic) === normalized)
+        match = (entry) => entryIndex(entry).normalizedTopics.includes(normalized)
         break
       }
       case "license": {
         const ids = [value, `${value}-only`, `${value}-or-later`]
-        match = (entry) => ids.includes(entry.license?.toLowerCase() ?? "")
+        match = (entry) => ids.includes(entryIndex(entry).licenseLower)
         break
       }
       case "archived":
@@ -282,7 +345,7 @@ function matchFilters(filters: Filter[]): (entry: Entry) => boolean {
         break
       case "pushed": {
         const predicate = comparisonPredicate(value, parseDate)
-        match = (entry) => predicate?.(entry.updated?.slice(0, 10) || undefined) ?? false
+        match = (entry) => predicate?.(entryIndex(entry).updatedDate) ?? false
         break
       }
       case "stars": {
@@ -291,7 +354,7 @@ function matchFilters(filters: Filter[]): (entry: Entry) => boolean {
         break
       }
       case "language":
-        match = (entry) => entry.language?.toLowerCase() === value
+        match = (entry) => entryIndex(entry).languageLower === value
         break
       default:
         match = () => false
@@ -314,15 +377,7 @@ function matchFilters(filters: Filter[]): (entry: Entry) => boolean {
     required.push((entry) => alternatives.some((match) => match(entry)))
   if (terms.length) {
     required.push((entry) => {
-      const haystack = [
-        entry.name,
-        entry.description,
-        ...entry.topics,
-        ...(entry.melpaRecipes?.map(({ name }) => name) ?? []),
-        ...(entry.archives?.map(({ name }) => name) ?? []),
-      ]
-        .join(" ")
-        .toLowerCase()
+      const haystack = entryHaystack(entry)
       return terms.every(({ value }) => haystack.includes(value))
     })
   }
@@ -330,7 +385,7 @@ function matchFilters(filters: Filter[]): (entry: Entry) => boolean {
 }
 
 function byEntryName(a: Entry, b: Entry) {
-  return a.name.localeCompare(b.name, "en") || a.id - b.id
+  return nameCollator.compare(a.name, b.name) || a.id - b.id
 }
 
 export function checkPrefix(entries: Entry[], filters: Filter[]) {
@@ -370,10 +425,9 @@ export function searchEntries(entries: Entry[], query: string | Filter[], sort: 
   const filters = typeof query === "string" ? parseQuery(query) : query
   const found = entries.filter(matchFilters(filters))
   if (sort === "updated") {
-    return found
-      .map((entry) => ({ entry, time: entry.updated ? Date.parse(entry.updated) : -Infinity }))
-      .toSorted((a, b) => b.time - a.time || byEntryName(a.entry, b.entry))
-      .map(({ entry }) => entry)
+    return found.toSorted(
+      (a, b) => entryIndex(b).updatedMs - entryIndex(a).updatedMs || byEntryName(a, b),
+    )
   }
   return found.toSorted((a, b) =>
     sort === "stars"
