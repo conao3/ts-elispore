@@ -105,7 +105,7 @@ export function SidebarFilters({
           className="check"
           name="archived"
           isSelected={includeArchived}
-          onChange={(checked) => onQualify("archived", checked ? "" : "true", false, !checked)}
+          onChange={(checked) => onQualify("archived", checked ? "" : "false")}
         >
           <span className="checkbox-mark" />
           Include archived
@@ -114,7 +114,7 @@ export function SidebarFilters({
           className="check"
           name="fork"
           isSelected={includeForks}
-          onChange={(checked) => onQualify("fork", checked ? "" : "true", false, !checked)}
+          onChange={(checked) => onQualify("fork", checked ? "" : "false")}
         >
           <span className="checkbox-mark" />
           Include forks

@@ -249,13 +249,13 @@ try {
   await waitFor(`Boolean(document.querySelector('.package'))`)
   assert.equal(
     await evaluate("document.querySelector('#query').value"),
-    "-archived:true -fork:true",
+    "archived:false fork:false",
   )
   assert.equal(await evaluate("location.search"), "")
   await edit("https://github.com/minad/vertico")
   await waitFor(`document.querySelector('#count').textContent==='1 package'`)
   assert.equal(await evaluate("document.querySelector('.package').dataset.name"), "minad/vertico")
-  await edit("-archived:true -fork:true")
+  await edit("archived:false fork:false")
   await waitFor(`location.search===''`)
   await send("Page.navigate", { url: origin + "/?q=license:mit" })
   const licenseSelector = ".license-group input[type=checkbox]"
@@ -918,7 +918,7 @@ try {
   assert.equal(mobileSheet.clearVisible, true)
   await click('[role=dialog] label:has(input[name="fork"])')
   assert.equal(
-    await evaluate(`document.querySelector('#query').value.includes('-fork:true')`),
+    await evaluate(`document.querySelector('#query').value.includes('fork:false')`),
     true,
   )
   assert.ok(

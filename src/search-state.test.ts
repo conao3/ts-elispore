@@ -18,7 +18,7 @@ test("round-trips a quoted query, sort, open rows, unrelated parameters and anch
 test("distinguishes an explicit empty query from the default and omits the default sort", () => {
   const url = new URL("https://example.com/?sort=unknown")
   expect(readSearchState(url)).toEqual({
-    query: "-archived:true -fork:true",
+    query: "archived:false fork:false",
     sort: "stars",
     open: [],
   })
@@ -30,22 +30,22 @@ test("distinguishes an explicit empty query from the default and omits the defau
 test("keeps the initial state out of the URL and removes a redundant default query", () => {
   const url = new URL("https://example.com/?ref=sample")
   const initial = {
-    query: "-archived:true -fork:true",
+    query: "archived:false fork:false",
     sort: "stars" as const,
     open: [] as string[],
   }
   expect(writeSearchState(url, initial).href).toBe(url.href)
-  const shared = new URL("https://example.com/?q=-archived%3Atrue+-fork%3Atrue")
+  const shared = new URL("https://example.com/?q=archived%3Afalse+fork%3Afalse")
   expect(writeSearchState(shared, initial).href).toBe("https://example.com/")
   expect(writeSearchState(url, { ...initial, query: "" }).search).toBe("?ref=sample&q=")
   const sorted = writeSearchState(url, { ...initial, sort: "name" })
-  expect(sorted.searchParams.get("q")).toBe("-archived:true -fork:true")
+  expect(sorted.searchParams.get("q")).toBe("archived:false fork:false")
   expect(readSearchState(sorted)).toEqual({ ...initial, sort: "name" })
 })
 
 test("keeps default query out of the URL when only open rows are set and deduplicates open", () => {
   const initial = {
-    query: "-archived:true -fork:true",
+    query: "archived:false fork:false",
     sort: "stars" as const,
     open: [] as string[],
   }
