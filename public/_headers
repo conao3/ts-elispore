@@ -6,6 +6,8 @@
   Link: <https://elispore.conao3.com/sitemap.xml>; rel="sitemap"; type="application/xml", <https://elispore.conao3.com/llms.txt>; rel="describedby"; type="text/plain"
 /catalog.json
   Cache-Control: public, max-age=300
+/catalog-search.json
+  Cache-Control: public, max-age=300
 /checks.json
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
 /assets/*

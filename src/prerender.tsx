@@ -1,13 +1,22 @@
+import { ChevronDown, Search, SlidersHorizontal } from "lucide-react"
 import type { ReactNode } from "react"
+import { Input, SearchField } from "react-aria-components"
 import { renderToStaticMarkup } from "react-dom/server"
-import type * as z from "zod"
 import { About } from "./about"
 import { AdSlot } from "./ad-slot"
 import { adsenseHead } from "./adsense"
-import type { catalogSchema } from "./catalog"
-import type { Checks } from "./checks"
+import type { Catalog } from "./catalog-types"
+import type { Checks } from "./checks-data"
 import { Header } from "./components/header"
+import { PackageRow } from "./components/package-row"
+import { SidebarFilters } from "./components/sidebar-filters"
 import { Footer } from "./footer"
+import {
+  buildInitialSnapshot,
+  initialSnapshotId,
+  serializeInitialSnapshot,
+  type InitialSnapshot,
+} from "./initial-snapshot"
 import { catalogPackages, versionDate, type PackageDetails } from "./package-details"
 import {
   packageDescription,
@@ -15,9 +24,11 @@ import {
   PackagePage,
   type PackagePageData,
   packageSummary,
-  SearchPlaceholder,
 } from "./package-page"
+import { highlightQuery, parseQuery } from "./query"
+import { defaultQuery } from "./search-state"
 import { base, packagePath } from "./site"
+import { matchingPackage } from "./snippet"
 
 export type SiteInput = {
   origin: string
@@ -26,8 +37,9 @@ export type SiteInput = {
   /** The built about page. */
   about: string
   scripts: string[]
+  /** The stylesheets of the package pages. The built pages already link their own. */
   styles: string[]
-  catalog: z.infer<typeof catalogSchema>
+  catalog: Catalog
   checks: Checks
   details: PackageDetails[]
 }
@@ -116,6 +128,120 @@ function sitemap(urls: { url: string; date?: string }[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${items.join("\n")}\n</urlset>\n`
 }
 
+const noop = () => {}
+
+/** The default search page as `App` renders it, for the time before its JavaScript runs. */
+function SearchPage({ snapshot }: { snapshot: InitialSnapshot }) {
+  const filters = parseQuery(defaultQuery)
+  const shown = snapshot.entries.length
+  const total = snapshot.defaultResultCount
+  return (
+    <>
+      <Header
+        packageCount={snapshot.totalEntries}
+        refreshedDate={snapshot.generatedAt}
+        page="search"
+      />
+      <div className="layout">
+        <aside aria-label="Package filters">
+          <SidebarFilters
+            categories={snapshot.categories}
+            topics={[]}
+            sources={[]}
+            sourceOptions={snapshot.sourceOptions}
+            licenses={[]}
+            licenseOptions={snapshot.licenseOptions}
+            pushed={[]}
+            includeArchived={false}
+            includeForks={false}
+            hasQuery
+            onQualify={noop}
+            onSetSelectedQualifiers={noop}
+            onClearAll={noop}
+          />
+        </aside>
+        <main>
+          <h1 className="sr-only">Emacs packages</h1>
+          <SearchField
+            className="searchbox"
+            aria-label="Search packages"
+            defaultValue={defaultQuery}
+          >
+            <Search size={18} />
+            <div className="query-field">
+              <div className="query-highlight" aria-hidden="true">
+                {highlightQuery(defaultQuery).map((segment, index) => (
+                  <span
+                    key={index}
+                    className={segment.kind === "value" ? "query-token-value" : undefined}
+                  >
+                    {segment.text}
+                  </span>
+                ))}
+                {"\u200b"}
+              </div>
+              <Input
+                id="query"
+                type="search"
+                aria-describedby="query-status"
+                placeholder="Search packages or user:minad topic:completion"
+              />
+            </div>
+            <kbd>Ctrl K</kbd>
+          </SearchField>
+          <p id="query-status" className="query-status" role="status" />
+          <div className="toolbar">
+            <h2>
+              <span id="count" aria-live="polite">
+                {total.toLocaleString("en")} packages
+              </span>
+            </h2>
+            <button type="button" className="mobile-filter" id="mobile-filter">
+              <SlidersHorizontal size={14} aria-hidden="true" />
+              Filters
+            </button>
+            <div>
+              <button type="button" id="sort" className="sort-trigger">
+                <span>Most starred</span>
+                <ChevronDown size={14} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          <div className="columns" aria-hidden="true">
+            <span className="colname">Package</span>
+            <span>Stars</span>
+            <span className="date-head">Updated</span>
+            <span />
+          </div>
+          <div className="results-card">
+            <div id="results">
+              {snapshot.entries.map((entry) => (
+                <PackageRow
+                  key={entry.id}
+                  entry={entry}
+                  checks={snapshot.checks}
+                  preferredPackage={matchingPackage(entry, filters)}
+                  opened={false}
+                  onToggleOpen={noop}
+                  onOwner={noop}
+                  onTopic={noop}
+                />
+              ))}
+            </div>
+            {total > shown && (
+              <button type="button" className="more">
+                Show more packages ({shown.toLocaleString("en")} of {total.toLocaleString("en")}) ↓
+              </button>
+            )}
+          </div>
+        </main>
+      </div>
+      <AdSlot />
+      <Footer />
+    </>
+  )
+}
+
 /** All generated files of the site under s.conao3.com, by path below its root. */
 export function renderSite(input: SiteInput): Map<string, string> {
   const files = new Map<string, string>()
@@ -180,21 +306,18 @@ export function renderSite(input: SiteInput): Map<string, string> {
     ),
   )
 
-  const fill = (html: string, body: ReactNode) =>
+  const fill = (html: string, body: ReactNode, after = "") =>
     html.replace(
       '<div id="root"></div>',
-      () => `<div id="root">${replaceSymbols(renderToStaticMarkup(body))}</div>`,
+      () => `<div id="root">${replaceSymbols(renderToStaticMarkup(body))}</div>${after}`,
     )
-  const styles = input.styles.map((href) => `<link rel="stylesheet" href="${href}" />`)
+  const snapshot = buildInitialSnapshot(input.catalog, input.checks)
   files.set(
     "index.html",
     fill(
-      input.index.replace("</head>", () => `${styles.join("")}</head>`),
-      <SearchPlaceholder
-        pages={pages}
-        packageCount={input.catalog.entries.length}
-        refreshedDate={input.catalog.generatedAt}
-      />,
+      input.index,
+      <SearchPage snapshot={snapshot} />,
+      `\n    <script id="${initialSnapshotId}" type="application/json">${serializeInitialSnapshot(snapshot)}</script>`,
     ),
   )
   files.set(

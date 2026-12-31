@@ -1,4 +1,4 @@
-import type { Entry } from "./catalog"
+import { allSources, type Entry, type Source } from "./catalog-types"
 import { normalizeTopic } from "./topics"
 
 const acronyms: Record<string, string> = {
@@ -103,4 +103,10 @@ export function deriveLicenseOptions(
     .toSorted(([a, countA], [b, countB]) => countB - countA || a.localeCompare(b, "en"))
     .slice(0, limit)
     .map(([license]) => license)
+}
+
+/** The sources that have at least one entry, in display order. */
+export function deriveSourceOptions(entries: readonly Pick<Entry, "sources">[]): Source[] {
+  const present = new Set(entries.flatMap((entry) => entry.sources ?? []))
+  return allSources.filter((source) => present.has(source))
 }

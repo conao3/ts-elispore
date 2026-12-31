@@ -1,44 +1,34 @@
 import * as z from "zod"
+import {
+  allSources,
+  archiveSources,
+  gitProtocols,
+  normalizeSafeUrl,
+  packageNamePattern,
+  repositoryNamePattern,
+  webProtocols,
+} from "./catalog-types.ts"
+
+export * from "./catalog-types.ts"
 
 z.config({ jitless: true })
-export const archiveSourceSchema = z.enum(["melpa", "gnu-elpa", "nongnu-elpa"])
-export const sourceSchema = z.enum(["github", ...archiveSourceSchema.options])
-export type Source = z.infer<typeof sourceSchema>
-export const sourceLabels: Record<Source, string> = {
-  github: "GitHub search",
-  melpa: "MELPA",
-  "gnu-elpa": "GNU ELPA",
-  "nongnu-elpa": "NonGNU ELPA",
-}
-export const packageNameSchema = z.string().regex(/^[a-zA-Z0-9@][a-zA-Z0-9@+_.-]*$/)
-
-export function normalizeSafeUrl(
-  value?: string,
-  protocols: readonly string[] = ["https:", "http:"],
-): string | undefined {
-  const url = value ? URL.parse(value) : null
-  if (!url || !protocols.includes(url.protocol) || url.password) return undefined
-  if (url.username) {
-    if (url.protocol !== "ssh:" || !/^[a-zA-Z0-9._-]+$/.test(url.username)) {
-      return undefined
-    }
-  }
-  return url.href
-}
+export const archiveSourceSchema = z.enum(archiveSources)
+export const sourceSchema = z.enum(allSources)
+export const packageNameSchema = z.string().regex(packageNamePattern)
 
 const webUrl = z
   .string()
   .refine(
-    (value) => normalizeSafeUrl(value, ["https:", "http:"]) !== undefined,
+    (value) => normalizeSafeUrl(value, webProtocols) !== undefined,
     "Web URL must be a valid http(s) URL without credentials.",
   )
 const gitUrl = z
   .string()
   .refine(
-    (value) => normalizeSafeUrl(value, ["https:", "http:", "git:", "ssh:"]) !== undefined,
+    (value) => normalizeSafeUrl(value, gitProtocols) !== undefined,
     "Git URL must be a valid URL without disallowed credentials.",
   )
-const repositoryName = z.string().regex(/^[a-z0-9-]+\/[a-z0-9_.-]+$/i)
+const repositoryName = z.string().regex(repositoryNamePattern)
 export const archivePackageSchema = z.object({
   name: packageNameSchema,
   source: archiveSourceSchema,
@@ -47,7 +37,6 @@ export const archivePackageSchema = z.object({
   url: webUrl.optional(),
   gitUrl: gitUrl.optional(),
 })
-export type ArchivePackage = z.infer<typeof archivePackageSchema>
 export const melpaRecipeSchema = z.object({
   name: packageNameSchema,
   fetcher: z.string().min(1),
@@ -86,4 +75,3 @@ export const catalogSchema = z.object({
       "Package IDs must be unique.",
     ),
 })
-export type Entry = z.infer<typeof entrySchema>

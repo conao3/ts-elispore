@@ -9,7 +9,7 @@ import {
   Tooltip,
   TooltipTrigger,
 } from "react-aria-components"
-import { sourceLabels, type Source } from "../catalog"
+import { sourceLabels, type Source } from "../catalog-types"
 import type { deriveCategories } from "../categories"
 import { oneYearAgoDate } from "../presentation"
 

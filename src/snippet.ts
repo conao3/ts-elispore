@@ -1,4 +1,4 @@
-import type { Entry } from "./catalog"
+import type { Entry } from "./catalog-types"
 import { packageNames, type Filter } from "./query"
 
 export type SnippetFormat = "leaf" | "use-package"

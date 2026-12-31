@@ -28,8 +28,9 @@ requests of 50 repositories. The workflow does so every Monday and on manual dis
 `checks: update`/`all`; its daily runs set `ELISPORE_GITHUB_METADATA=skip` to keep commits small.
 
 The development server and production build combine those snapshots with the verified Lisp
-directories of the recipes in `examples/melpa/`. The browser fetches the combined `/catalog.json`; the build writes
-it to `dist/catalog.json` without changing the discovery snapshot. The merge needs no network or
+directories of the recipes in `examples/melpa/`. The build writes the combined
+catalog to `dist/catalog.json` for external readers, and the fields that the search page uses to
+`dist/catalog-search.json`, without changing the discovery snapshot. The merge needs no network or
 GitHub credentials and can also be run directly:
 
 ```sh

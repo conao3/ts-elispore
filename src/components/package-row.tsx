@@ -20,8 +20,8 @@ import {
   Tooltip,
   TooltipTrigger,
 } from "react-aria-components"
-import { sourceLabels, type Entry } from "../catalog"
-import { checkScore, entryChecks, type Checks, type PackageCheck } from "../checks"
+import { sourceLabels, type Entry } from "../catalog-types"
+import { checkScore, entryChecks, type Checks, type PackageCheck } from "../checks-data"
 import { Github } from "../footer"
 import { PackageChecks } from "../package-checks"
 import { relativeTime, tokenizeSnippet } from "../presentation"

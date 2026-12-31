@@ -1,4 +1,4 @@
-import { packageNameSchema, sourceSchema, type Entry, type Source } from "./catalog"
+import { allSources, isPackageName, isSource, type Entry, type Source } from "./catalog-types"
 import { normalizeTopic } from "./topics"
 
 export type Filter = { raw: string; key: string | null; value: string }
@@ -182,9 +182,9 @@ export function parseQuery(value: string): Filter[] {
       throw new Error("Use archived:true or archived:false.")
     if (key === "fork" && !["true", "false"].includes(tokenValue))
       throw new Error("Use fork:true or fork:false.")
-    if (key === "source" && !sourceSchema.safeParse(tokenValue).success)
-      throw new Error(`Use a valid source: ${sourceSchema.options.join(", ")}.`)
-    if (key === "package" && !packageNameSchema.safeParse(tokenValue).success)
+    if (key === "source" && !isSource(tokenValue))
+      throw new Error(`Use a valid source: ${allSources.join(", ")}.`)
+    if (key === "package" && !isPackageName(tokenValue))
       throw new Error("Use an exact package name, such as package:annotation.")
     if (key === "pushed" && !comparisonPredicate(tokenValue, parseDate))
       throw new Error(
@@ -393,7 +393,7 @@ export function checkPrefix(entries: Entry[], filters: Filter[]) {
   const firstTerm = terms[0]
   if (terms.length !== 1 || !firstTerm) return undefined
   const prefix = firstTerm.value.replace(/-+$/, "")
-  if (!packageNameSchema.safeParse(prefix).success) return undefined
+  if (!isPackageName(prefix)) return undefined
   const found = new Map<string, Set<Source>>()
   function add(name: string, source: Source) {
     name = name.toLowerCase()

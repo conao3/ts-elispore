@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react"
 import { AdSlot } from "./ad-slot"
-import { sourceLabels, type Entry } from "./catalog"
-import { applicableRules, checkScore, type Checks, type PackageCheck } from "./checks"
+import { sourceLabels, type Entry } from "./catalog-types"
+import { applicableRules, checkScore, type Checks, type PackageCheck } from "./checks-data"
 import { Header } from "./components/header"
 import { Footer } from "./footer"
 import { InlineCode } from "./inline-code"
@@ -414,39 +414,5 @@ export function PackageIndex({ pages }: { pages: PackagePageData[] }) {
         </section>
       ))}
     </Shell>
-  )
-}
-
-/** The search page before its JavaScript has loaded the catalog. */
-export function SearchPlaceholder({
-  pages,
-  packageCount,
-  refreshedDate,
-}: {
-  pages: PackagePageData[]
-  packageCount: number
-  refreshedDate: string
-}) {
-  const popular = pages.toSorted((a, b) => (b.entry.stars ?? 0) - (a.entry.stars ?? 0)).slice(0, 60)
-  return (
-    <>
-      <Header packageCount={packageCount} refreshedDate={refreshedDate} page="search" />
-      <div className="package-page">
-        <main>
-          <h1>Search Emacs packages</h1>
-          <p>
-            Find packages across MELPA, GNU ELPA, NonGNU ELPA, and GitHub, compare package check
-            results, and copy setup code for leaf or use-package.
-          </p>
-          <h2>Popular packages</h2>
-          <PackageNames names={popular.map(({ details }) => details.name)} />
-          <p>
-            <a href={`${base}packages/`}>All package pages</a>
-          </p>
-        </main>
-      </div>
-      <AdSlot />
-      <Footer />
-    </>
   )
 }

@@ -1,6 +1,6 @@
 import { useEffect } from "react"
 import { Button, Link } from "react-aria-components"
-import type { ChecksState } from "./checks"
+import type { ChecksState } from "./checks-data"
 import { InlineCode } from "./inline-code"
 import { base } from "./site"
 

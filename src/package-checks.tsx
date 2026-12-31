@@ -1,8 +1,8 @@
 import { memo, useState, type ReactNode } from "react"
 import { ChevronDown, CircleAlert, CircleCheck, CircleX, Minus } from "lucide-react"
 import { Button, Disclosure, DisclosurePanel, Link } from "react-aria-components"
-import { sourceLabels } from "./catalog"
-import type { Checks, PackageCheck } from "./checks"
+import { sourceLabels } from "./catalog-types"
+import type { Checks, PackageCheck } from "./checks-data"
 import { InlineCode } from "./inline-code"
 import { base } from "./site"
 

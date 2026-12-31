@@ -1,4 +1,14 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+} from "react"
 import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react"
 import {
   Button,
@@ -17,15 +27,20 @@ import {
   Select,
   SelectValue,
 } from "react-aria-components"
-import { About } from "./about"
 import { AdSlot } from "./ad-slot"
-import { catalogSchema, sourceLabels, sourceSchema, type Entry } from "./catalog"
-import { countCatalogTopics, deriveCategories, deriveLicenseOptions } from "./categories"
-import { checksSchema, type ChecksState } from "./checks"
+import { parseCatalogPayload, sourceLabels, type Entry } from "./catalog-types"
+import {
+  countCatalogTopics,
+  deriveCategories,
+  deriveLicenseOptions,
+  deriveSourceOptions,
+} from "./categories"
+import { parseChecksPayload, type ChecksState } from "./checks-data"
 import { Header } from "./components/header"
 import { PackageRow } from "./components/package-row"
 import { SidebarFilters } from "./components/sidebar-filters"
 import { Footer } from "./footer"
+import { initialPageLimit, readInitialSnapshot } from "./initial-snapshot"
 import {
   checkPrefix,
   highlightQuery,
@@ -35,11 +50,20 @@ import {
   setSelectedQualifiers,
 } from "./query"
 import { base } from "./site"
-import { isSortOrder, readSearchState, writeSearchState } from "./search-state"
+import { defaultQuery, isSortOrder, readSearchState, writeSearchState } from "./search-state"
 import { matchingPackage } from "./snippet"
 import { normalizeTopic } from "./topics"
 
-export function App() {
+type AboutProps = {
+  checksState: ChecksState
+  onRetryChecks?: () => void
+}
+
+const LazyAbout = lazy(() => import("./about").then((module) => ({ default: module.About })))
+
+export function App({
+  aboutComponent: AboutComponent,
+}: { aboutComponent?: ComponentType<AboutProps> } = {}) {
   const isAboutPage = window.location.pathname.replace(/\/$/, "") === `${base}about`
   const [checksState, setChecksState] = useState<ChecksState>({ status: "loading" })
   const [checksReload, setChecksReload] = useState(0)
@@ -57,7 +81,7 @@ export function App() {
       })
       .then((value: unknown) => {
         if (!controller.signal.aborted) {
-          setChecksState({ status: "ready", data: checksSchema.parse(value) })
+          setChecksState({ status: "ready", data: parseChecksPayload(value) })
         }
       })
       .catch(() => {
@@ -68,8 +92,7 @@ export function App() {
     return () => controller.abort()
   }, [checksReload])
 
-  const checks = checksState.status === "ready" ? checksState.data : null
-
+  const [initialSnapshot] = useState(() => (isAboutPage ? null : readInitialSnapshot()))
   const [entries, setEntries] = useState<Entry[]>([]),
     [date, setDate] = useState(""),
     [loading, setLoading] = useState(!isAboutPage),
@@ -78,8 +101,24 @@ export function App() {
   const [query, setQuery] = useState(() => readSearchState(new URL(location.href)).query)
   const [sort, setSort] = useState(() => readSearchState(new URL(location.href)).sort),
     [openNames, setOpenNames] = useState(() => readSearchState(new URL(location.href)).open),
-    [limit, setLimit] = useState(30),
+    [limit, setLimit] = useState(initialPageLimit),
     [mobileFilters, setMobileFilters] = useState(false)
+  const usingInitialCatalog =
+    loading &&
+    !loadError &&
+    initialSnapshot !== null &&
+    query === defaultQuery &&
+    sort === "stars" &&
+    limit <= initialSnapshot.entries.length &&
+    openNames.every((name) =>
+      initialSnapshot.entries.some((entry) => entry.name.toLowerCase() === name.toLowerCase()),
+    )
+  const effectiveChecks =
+    checksState.status === "ready"
+      ? checksState.data
+      : checksState.status === "loading" && initialSnapshot !== null
+        ? initialSnapshot.checks
+        : null
   const input = useRef<HTMLInputElement>(null)
   const highlight = useRef<HTMLDivElement>(null)
   const mobileEditQueryButton = useRef<HTMLButtonElement>(null)
@@ -100,7 +139,7 @@ export function App() {
     const controller = new AbortController()
     setLoading(true)
     setLoadError(false)
-    fetch(`${base}catalog.json`, {
+    fetch(`${base}catalog-search.json`, {
       signal: controller.signal,
       ...(reload > 0 ? { cache: "reload" } : {}),
     })
@@ -110,7 +149,7 @@ export function App() {
       })
       .then((value: unknown) => {
         if (controller.signal.aborted) return
-        const catalog = catalogSchema.parse(value)
+        const catalog = parseCatalogPayload(value)
         setEntries(catalog.entries)
         setDate(catalog.generatedAt)
       })
@@ -124,7 +163,7 @@ export function App() {
   }, [isAboutPage, reload])
 
   useEffect(() => {
-    setLimit(30)
+    setLimit(initialPageLimit)
   }, [query, sort])
 
   useEffect(() => {
@@ -221,10 +260,7 @@ export function App() {
     [entries, rawTopics, topicCounts],
   )
   const prefix = useMemo(() => checkPrefix(entries, state.filters), [entries, state.filters])
-  const sourceOptions = useMemo(() => {
-    const present = new Set(entries.flatMap((entry) => entry.sources ?? []))
-    return sourceSchema.options.filter((source) => present.has(source))
-  }, [entries])
+  const sourceOptions = useMemo(() => deriveSourceOptions(entries), [entries])
   const licenseOptions = useMemo(() => deriveLicenseOptions(entries), [entries])
 
   const includeArchived = !parsed.filters.some(
@@ -286,14 +322,15 @@ export function App() {
     })
   }, [])
 
+  const pendingSnapshot = entries.length === 0 ? initialSnapshot : null
   const filters = (
     <SidebarFilters
-      categories={categories}
+      categories={pendingSnapshot?.categories ?? categories}
       topics={topics}
       sources={sources}
-      sourceOptions={sourceOptions}
+      sourceOptions={pendingSnapshot?.sourceOptions ?? sourceOptions}
       licenses={licenses}
-      licenseOptions={licenseOptions}
+      licenseOptions={pendingSnapshot?.licenseOptions ?? licenseOptions}
       pushed={pushed}
       includeArchived={includeArchived}
       includeForks={includeForks}
@@ -328,20 +365,34 @@ export function App() {
     }
   }, [loading, openNames, state.results])
 
-  const shownCount = Math.min(displayedLimit, state.results.length)
+  const displayedEntries = usingInitialCatalog
+    ? initialSnapshot.entries
+    : state.results.slice(0, displayedLimit)
+  const totalResultCount = usingInitialCatalog
+    ? initialSnapshot.defaultResultCount
+    : state.results.length
 
   return (
     <>
       <Header
-        packageCount={entries.length}
-        refreshedDate={date}
+        packageCount={pendingSnapshot?.totalEntries ?? entries.length}
+        refreshedDate={pendingSnapshot?.generatedAt ?? date}
         page={isAboutPage ? "about" : "search"}
       />
       {isAboutPage ? (
-        <About
-          checksState={checksState}
-          onRetryChecks={() => setChecksReload((current) => current + 1)}
-        />
+        AboutComponent ? (
+          <AboutComponent
+            checksState={checksState}
+            onRetryChecks={() => setChecksReload((current) => current + 1)}
+          />
+        ) : (
+          <Suspense fallback={<main className="about-page" />}>
+            <LazyAbout
+              checksState={checksState}
+              onRetryChecks={() => setChecksReload((current) => current + 1)}
+            />
+          </Suspense>
+        )
       ) : (
         <div className="layout">
           <aside aria-label="Package filters">{filters}</aside>
@@ -422,9 +473,9 @@ export function App() {
             <div className="toolbar">
               <h2>
                 <span id="count" aria-live="polite">
-                  {loading
+                  {loading && !usingInitialCatalog
                     ? "Loading…"
-                    : `${state.results.length.toLocaleString("en")} ${state.results.length === 1 ? "package" : "packages"}`}
+                    : `${totalResultCount.toLocaleString("en")} ${totalResultCount === 1 ? "package" : "packages"}`}
                 </span>
               </h2>
               <DialogTrigger isOpen={mobileFilters} onOpenChange={setMobileFilters}>
@@ -482,7 +533,7 @@ export function App() {
                             >
                               {parsed.error
                                 ? "Edit search query"
-                                : `Show ${state.results.length.toLocaleString("en")} packages`}
+                                : `Show ${totalResultCount.toLocaleString("en")} packages`}
                             </Button>
                           </div>
                         </>
@@ -519,7 +570,7 @@ export function App() {
               <span />
             </div>
             <div className="results-card">
-              {loading ? (
+              {loading && !usingInitialCatalog ? (
                 <div className="loader" role="status">
                   <span className="sr-only">Loading the package catalog…</span>
                   {Array.from({ length: 6 }, (_, i) => (
@@ -542,11 +593,11 @@ export function App() {
               ) : (
                 <>
                   <div id="results">
-                    {state.results.slice(0, displayedLimit).map((entry) => (
+                    {displayedEntries.map((entry) => (
                       <PackageRow
                         key={entry.id}
                         entry={entry}
-                        checks={checks}
+                        checks={effectiveChecks}
                         preferredPackage={matchingPackage(entry, state.filters)}
                         opened={openSet.has(entry.name.toLowerCase())}
                         onToggleOpen={toggleOpen}
@@ -555,7 +606,7 @@ export function App() {
                       />
                     ))}
                   </div>
-                  {!state.results.length && !state.error && (
+                  {!totalResultCount && !state.error && (
                     <div className="empty">
                       No packages match these filters.
                       <br />
@@ -568,10 +619,10 @@ export function App() {
                       </Button>
                     </div>
                   )}
-                  {state.results.length > displayedLimit && (
+                  {totalResultCount > displayedEntries.length && (
                     <Button className="more" onPress={() => setLimit(displayedLimit + 30)}>
-                      Show more packages ({shownCount.toLocaleString("en")} of{" "}
-                      {state.results.length.toLocaleString("en")}) ↓
+                      Show more packages ({displayedEntries.length.toLocaleString("en")} of{" "}
+                      {totalResultCount.toLocaleString("en")}) ↓
                     </Button>
                   )}
                 </>

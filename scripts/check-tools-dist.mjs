@@ -89,6 +89,26 @@ for (const file of pages) {
   assert.ok(json["@graph"].length > 0, file)
 }
 
+const index = read("index.html")
+const stylesheets = [...index.matchAll(/<link rel="stylesheet"[^>]*href="([^"]*)"/g)].map(
+  (match) => match[1],
+)
+assert.equal(stylesheets.length, 1, "index.html links one stylesheet")
+assert.match(stylesheets[0], /\/assets\/index-[^/]*\.css$/)
+one(index, /(<script id="elispore-initial" type="application\/json">)/g, "index.html")
+assert.equal([...index.matchAll(/class="package"/g)].length, 30, "index.html shows 30 packages")
+
+const about = read("about/index.html")
+assert.ok(
+  !about.includes("catalog-search.json"),
+  "about/index.html does not preload catalog-search.json",
+)
+one(
+  about,
+  /<link rel="modulepreload"[^>]*href="([^"]*\/assets\/about-[^/]*\.js)"/g,
+  "about/index.html",
+)
+
 const locations = (file) =>
   [...read(file).matchAll(/<loc>([^<]*)<\/loc>/g)].map((match) => match[1])
 const parts = locations("sitemap.xml")

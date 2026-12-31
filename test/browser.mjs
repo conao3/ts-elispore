@@ -54,7 +54,7 @@ const server = createServer(async (req, res) => {
         for (const [name, value] of rule.headers) res.setHeader(name, value)
       }
     }
-    if (pathname === "/catalog.json") catalogRequests++
+    if (pathname === "/catalog.json" || pathname === "/catalog-search.json") catalogRequests++
     if (pathname === "/checks.json") {
       if (checksMode === "delayed")
         await new Promise((resolve) => {

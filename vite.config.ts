@@ -4,7 +4,7 @@ import tailwindcss from "@tailwindcss/vite"
 import { publishedCatalog } from "./scripts/catalog-import.ts"
 import { readPackageDetails } from "./scripts/package-details.ts"
 import { adsenseHead } from "./src/adsense.ts"
-import { catalogSchema } from "./src/catalog.ts"
+import { catalogSchema, slimCatalogForSearch } from "./src/catalog.ts"
 import { checksSchema } from "./src/checks.ts"
 import { catalogPackages } from "./src/package-details.ts"
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -84,7 +84,7 @@ function replaceExactCount(
   return output
 }
 
-export function buildAboutHtml(indexHtml: string): string {
+export function buildAboutHtml(indexHtml: string, aboutChunkHref?: string): string {
   const seenOgProperties = new Set<string>()
   const out = replaceExactCount(indexHtml, /<head>[\s\S]*?<\/head>/, 1, "<head>", (head) => {
     let updated = head
@@ -109,7 +109,10 @@ export function buildAboutHtml(indexHtml: string): string {
       'link[rel="canonical"]',
       () => `<link rel="canonical" href="${escapeHtml(aboutUrl)}" />`,
     )
-    updated = updated.replace(/\s*<link\s+rel="preload"\s+href="[^"]*catalog\.json"[^>]*>/g, "")
+    updated = updated.replace(
+      /\s*<link\s+rel="preload"\s+href="[^"]*catalog(?:-search)?\.json"[^>]*>/g,
+      "",
+    )
     updated = replaceExactCount(
       updated,
       /<meta\s+property="og:(title|type|url|image|image:alt|description)"[^>]*>/g,
@@ -131,6 +134,13 @@ export function buildAboutHtml(indexHtml: string): string {
       'script[type="application/ld+json"]',
       () => `<script type="application/ld+json">${serializeJsonLd(aboutStructuredData)}</script>`,
     )
+    if (aboutChunkHref) {
+      updated = updated.replace(
+        "</head>",
+        () =>
+          `  <link rel="modulepreload" crossorigin href="${escapeHtml(aboutChunkHref)}" />\n  </head>`,
+      )
+    }
     return updated
   })
   if (seenOgProperties.size !== Object.keys(aboutOpenGraph).length) {
@@ -139,6 +149,12 @@ export function buildAboutHtml(indexHtml: string): string {
     )
   }
   return out
+}
+
+/** The catalog for the search page, from the JSON text of the published catalog. */
+function searchCatalog(published: string): string {
+  const catalog = catalogSchema.parse(JSON.parse(published))
+  return JSON.stringify(catalogSchema.parse(slimCatalogForSearch(catalog)))
 }
 
 function isCatalogInputPath(root: string, filePath: string): boolean {
@@ -186,7 +202,7 @@ function toolsSite(): Plugin {
     transformIndexHtml: (html) =>
       html
         .replaceAll(productionUrl, siteUrl)
-        .replaceAll('href="/catalog.json"', `href="${toolsBase}catalog.json"`)
+        .replaceAll('href="/catalog-search.json"', `href="${toolsBase}catalog-search.json"`)
         .replaceAll('href="/checks.json"', `href="${toolsBase}checks.json"`)
         .replaceAll("Elispore | Emacs packages on GitHub", "Emacs package search | Elispore")
         .replace("</head>", () => `${adsenseHead}\n  </head>`),
@@ -296,12 +312,21 @@ export default defineConfig({
     ...(tools ? [toolsSite()] : []),
     {
       name: "elispore-about-page",
-      writeBundle(options) {
+      writeBundle(options, bundle) {
         if (!options.dir) throw new Error("Expected a build output directory")
         const directory = join(options.dir, "about")
         mkdirSync(directory, { recursive: true })
         const index = readFileSync(join(options.dir, "index.html"), "utf8")
-        const about = buildAboutHtml(index)
+        const aboutChunk = Object.values(bundle).find(
+          (file) =>
+            file.type === "chunk" &&
+            file.facadeModuleId?.replaceAll("\\", "/").endsWith("/src/about.tsx"),
+        )
+        const aboutHref =
+          aboutChunk?.type === "chunk"
+            ? `${tools ? toolsBase : "/"}${aboutChunk.fileName}`
+            : undefined
+        const about = buildAboutHtml(index, aboutHref)
         writeFileSync(join(directory, "index.html"), about)
       },
     },
@@ -309,33 +334,40 @@ export default defineConfig({
       name: "elispore-catalog",
       configureServer(server) {
         let cachedCatalog: string | null = null
+        let cachedSearchCatalog: string | null = null
         const invalidate = (filePath: string) => {
           if (isCatalogInputPath(server.config.root, filePath)) {
             cachedCatalog = null
+            cachedSearchCatalog = null
           }
         }
         server.watcher.on("change", invalidate)
         server.watcher.on("add", invalidate)
         server.watcher.on("unlink", invalidate)
         server.middlewares.use((request, response, next) => {
-          if (request.url?.split("?")[0] !== "/catalog.json") {
+          const path = request.url?.split("?")[0]
+          if (path !== "/catalog.json" && path !== "/catalog-search.json") {
             next()
             return
           }
           try {
             cachedCatalog ??= publishedCatalog(server.config.root)
+            if (path === "/catalog-search.json")
+              cachedSearchCatalog ??= searchCatalog(cachedCatalog)
             response.setHeader("Content-Type", "application/json")
-            response.end(cachedCatalog)
+            response.end(path === "/catalog.json" ? cachedCatalog : cachedSearchCatalog)
           } catch (error) {
             next(error)
           }
         })
       },
       generateBundle() {
+        const published = publishedCatalog(process.cwd())
+        this.emitFile({ type: "asset", fileName: "catalog.json", source: published })
         this.emitFile({
           type: "asset",
-          fileName: "catalog.json",
-          source: publishedCatalog(process.cwd()),
+          fileName: "catalog-search.json",
+          source: searchCatalog(published),
         })
       },
     },
