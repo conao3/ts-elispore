@@ -1090,13 +1090,17 @@ code {
     gap: 6px;
     font-size: 18px;
   }
-  .header-link,
-  .about-link {
-    padding: 7px 8px;
-    font-size: 14px;
+  .header-link {
+    padding: 6px;
+    font-size: 13px;
   }
   .about-link {
     position: relative;
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+  .source-link {
+    padding: 6px;
   }
   /* Hidden visually only, so that the link keeps its accessible name. */
   .about-link-extra {
@@ -1106,6 +1110,29 @@ code {
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+}
+@media (max-width: 350px) {
+  .header-inner {
+    padding: 0 10px;
+    gap: 4px;
+  }
+  .brand {
+    gap: 5px;
+    font-size: 17px;
+  }
+  .brand svg {
+    width: 18px;
+    height: 18px;
+  }
+  .header-link {
+    padding: 6px 4px;
+  }
+  .about-link {
+    padding: 5px 7px;
+  }
+  .source-link {
+    padding: 5px;
   }
 }
 .expanded > .package-checks {
