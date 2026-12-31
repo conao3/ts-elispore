@@ -1,5 +1,6 @@
 // Check every page of the built site for s.conao3.com/tools/elispore/.
 import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -98,16 +99,69 @@ assert.match(stylesheets[0], /\/assets\/index-[^/]*\.css$/)
 one(index, /(<script id="elispore-initial" type="application\/json">)/g, "index.html")
 assert.equal([...index.matchAll(/class="package"/g)].length, 30, "index.html shows 30 packages")
 
+for (const name of ["catalog-search", "checks-search"]) {
+  const href = one(
+    index,
+    new RegExp(`<link rel="preload"[^>]*href="([^"]*)"[^>]*data-elispore="${name}"`, "g"),
+    "index.html",
+  )
+  const rel = href.slice(base.length)
+  const [, hash] = new RegExp(`^assets/${name}-([0-9a-f]{8})\\.json$`).exec(rel) ?? []
+  assert.equal(
+    hash,
+    createHash("sha256").update(read(rel)).digest("hex").slice(0, 8),
+    `the ${name} payload has the hash of its content in its name`,
+  )
+}
+const mainJs = read(
+  one(
+    index,
+    /<script type="module"[^>]*src="([^"]*\/assets\/index-[^"]*\.js)"/g,
+    "index.html",
+  ).slice(base.length),
+)
+assert.doesNotMatch(
+  mainJs,
+  /catalog-search-[0-9a-f]{8}\.json|checks-search-[0-9a-f]{8}\.json/,
+  "the main JS chunk does not embed hashed data asset URLs",
+)
+
 const about = read("about/index.html")
-assert.ok(
-  !about.includes("catalog-search.json"),
-  "about/index.html does not preload catalog-search.json",
+const aboutStylesheets = [...about.matchAll(/<link rel="stylesheet"[^>]*href="([^"]*)"/g)].map(
+  (match) => match[1],
 )
-one(
-  about,
-  /<link rel="modulepreload"[^>]*href="([^"]*\/assets\/about-[^/]*\.js)"/g,
-  "about/index.html",
+assert.deepEqual(aboutStylesheets, stylesheets, "about/index.html links the main stylesheet only")
+assert.doesNotMatch(about, /<script[^>]*type="module"/, "about/index.html has no module script")
+assert.doesNotMatch(about, /rel="modulepreload"/, "about/index.html preloads no module")
+assert.doesNotMatch(about, /as="fetch"|\.json"/, "about/index.html requests no data")
+const checkRules = JSON.parse(read("checks.json")).rules
+const ruleCount = (level) => checkRules.filter((rule) => rule.level === level).length
+assert.equal(
+  [...about.matchAll(/class="about-rule"/g)].length,
+  ruleCount("required"),
+  "about/index.html shows every required rule",
 )
+const [, adviceRows = ""] =
+  /<table class="advice-table">[\s\S]*?<tbody>([\s\S]*?)<\/tbody>/.exec(about) ?? []
+assert.equal(
+  [...adviceRows.matchAll(/<tr /g)].length,
+  ruleCount("advice"),
+  "about/index.html shows every advice rule",
+)
+for (const [property, content] of Object.entries({
+  "og:type": "article",
+  "og:image": `${origin}${base}og/about.png`,
+  "og:image:alt": "About Elispore &amp; Package Checks",
+})) {
+  assert.equal(
+    one(
+      about,
+      new RegExp(`<meta property="${property}" content="([^"]*)"`, "g"),
+      "about/index.html",
+    ),
+    content,
+  )
+}
 
 const locations = (file) =>
   [...read(file).matchAll(/<loc>([^<]*)<\/loc>/g)].map((match) => match[1])

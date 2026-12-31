@@ -2,11 +2,10 @@ import { memo, useState, type ReactNode } from "react"
 import { ChevronDown, CircleAlert, CircleCheck, CircleX, Minus } from "lucide-react"
 import { Button, Disclosure, DisclosurePanel, Link } from "react-aria-components"
 import { sourceLabels } from "./catalog-types"
-import type { Checks, PackageCheck } from "./checks-data"
+import type { PackageCheck, SearchCheckRule, SearchChecks } from "./checks-data"
 import { InlineCode } from "./inline-code"
 import { base } from "./site"
 
-type Rule = Checks["rules"][number]
 type Status = "pass" | "fail" | "skip" | "found" | "clear"
 
 const statusIcons = {
@@ -30,14 +29,14 @@ const sourceListFormatter = new Intl.ListFormat("en", {
   type: "conjunction",
 })
 
-function status(pkg: PackageCheck, rule: Rule): Status {
+function status(pkg: PackageCheck, rule: SearchCheckRule): Status {
   if (pkg.skipped?.includes(rule.id)) return "skip"
   const failed = pkg.failed.includes(rule.id)
   if (rule.level === "advice") return failed ? "found" : "clear"
   return failed ? "fail" : "pass"
 }
 
-function StatusCell({ pkg, rule }: { pkg: PackageCheck; rule: Rule }) {
+function StatusCell({ pkg, rule }: { pkg: PackageCheck; rule: SearchCheckRule }) {
   const value = status(pkg, rule)
   const Icon = statusIcons[value]
   return (
@@ -47,7 +46,7 @@ function StatusCell({ pkg, rule }: { pkg: PackageCheck; rule: Rule }) {
   )
 }
 
-function RuleRows({ rules, packages }: { rules: Rule[]; packages: PackageCheck[] }) {
+function RuleRows({ rules, packages }: { rules: SearchCheckRule[]; packages: PackageCheck[] }) {
   return rules.map((rule) => (
     <tr key={rule.id}>
       <th scope="row">
@@ -73,7 +72,7 @@ function RuleTable({
   label,
   header,
 }: {
-  rules: Rule[]
+  rules: SearchCheckRule[]
   packages: PackageCheck[]
   label: string
   header: boolean
@@ -126,7 +125,7 @@ export const PackageChecks = memo(function PackageChecks({
   report,
 }: {
   packages: PackageCheck[]
-  report: Checks
+  report: SearchChecks
 }) {
   if (!packages.length) return null
   const checked = packages.filter((pkg) => pkg.error === undefined)

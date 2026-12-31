@@ -1,5 +1,6 @@
 import { expect, test } from "vite-plus/test"
-import { oneYearAgoDate, relativeTime, tokenizeSnippet } from "./presentation"
+import { oneYearAgoDate, relativeTime } from "./presentation"
+import { tokenizeSnippet } from "./snippet"
 
 test("formats relative dates at day, month and year boundaries", () => {
   const now = Date.parse("2026-11-21T00:00:00Z")

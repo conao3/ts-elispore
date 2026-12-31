@@ -4,55 +4,65 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ComponentType,
 } from "react"
-import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react"
+import { ChevronDown, Search, SlidersHorizontal } from "lucide-react"
 import {
   Button,
-  Dialog,
   DialogTrigger,
   Disclosure,
   DisclosurePanel,
-  Heading,
   Input,
   ListBox,
   ListBoxItem,
-  Modal,
-  ModalOverlay,
   Popover,
   SearchField,
   Select,
   SelectValue,
 } from "react-aria-components"
 import { AdSlot } from "./ad-slot"
-import { parseCatalogPayload, sourceLabels, type Entry } from "./catalog-types"
+import { parseSearchCatalogPayload, sourceLabels, type Entry } from "./catalog-types"
 import {
   countCatalogTopics,
   deriveCategories,
   deriveLicenseOptions,
   deriveSourceOptions,
 } from "./categories"
-import { parseChecksPayload, type ChecksState } from "./checks-data"
+import {
+  parseChecksPayload,
+  parseSearchChecksPayload,
+  type ChecksState,
+  type SearchChecks,
+} from "./checks-data"
 import { Header } from "./components/header"
-import { PackageRow } from "./components/package-row"
+import { PackageRow, preloadPackageDetails } from "./components/package-row"
 import { SidebarFilters } from "./components/sidebar-filters"
 import { Footer } from "./footer"
 import { initialPageLimit, readInitialSnapshot } from "./initial-snapshot"
+import { preloadable, whenIdle } from "./preloadable"
 import {
   checkPrefix,
   highlightQuery,
+  matchingPackage,
   parseQuery,
   searchEntries,
   setQualifier,
   setSelectedQualifiers,
 } from "./query"
-import { base } from "./site"
+import { restoreQuerySelection, type QueryInputState } from "./query-input"
+import { base, dataAssetUrl } from "./site"
 import { defaultQuery, isSortOrder, readSearchState, writeSearchState } from "./search-state"
-import { matchingPackage } from "./snippet"
 import { normalizeTopic } from "./topics"
+
+const MobileFilterSheet = preloadable(() =>
+  import("./components/mobile-filter-sheet").then((module) => module.MobileFilterSheet),
+)
+/** The width below which `style.css` shows the button of the mobile filters. */
+const mobileLayout = "(max-width: 860px)"
 
 type AboutProps = {
   checksState: ChecksState
@@ -62,47 +72,79 @@ type AboutProps = {
 const LazyAbout = lazy(() => import("./about").then((module) => ({ default: module.About })))
 
 export function App({
-  aboutComponent: AboutComponent,
-}: { aboutComponent?: ComponentType<AboutProps> } = {}) {
+  aboutComponent,
+  queryInput = null,
+}: {
+  aboutComponent?: ComponentType<AboutProps>
+  /** The prerendered search input that the first render replaces. */
+  queryInput?: QueryInputState | null
+} = {}) {
   const isAboutPage = window.location.pathname.replace(/\/$/, "") === `${base}about`
-  const [checksState, setChecksState] = useState<ChecksState>({ status: "loading" })
-  const [checksReload, setChecksReload] = useState(0)
+  return isAboutPage ? (
+    <AboutPage aboutComponent={aboutComponent ?? LazyAbout} />
+  ) : (
+    <SearchPage queryInput={queryInput} />
+  )
+}
 
+function useChecks<T extends SearchChecks>(url: string, parse: (value: unknown) => T) {
+  const [state, setState] = useState<ChecksState<T>>({ status: "loading" })
+  const [reload, setReload] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
-    setChecksState({ status: "loading" })
-    fetch(`${base}checks.json`, {
+    setState({ status: "loading" })
+    fetch(url, {
       signal: controller.signal,
-      ...(checksReload > 0 ? { cache: "reload" } : {}),
+      ...(reload > 0 ? { cache: "reload" } : {}),
     })
       .then((response) => {
         if (!response.ok) throw new Error("Checks unavailable")
         return response.json()
       })
       .then((value: unknown) => {
-        if (!controller.signal.aborted) {
-          setChecksState({ status: "ready", data: parseChecksPayload(value) })
-        }
+        if (!controller.signal.aborted) setState({ status: "ready", data: parse(value) })
       })
       .catch(() => {
-        if (!controller.signal.aborted) {
-          setChecksState({ status: "error" })
-        }
+        if (!controller.signal.aborted) setState({ status: "error" })
       })
     return () => controller.abort()
-  }, [checksReload])
+  }, [url, parse, reload])
+  const retry = useCallback(() => setReload((current) => current + 1), [])
+  return [state, retry] as const
+}
 
-  const [initialSnapshot] = useState(() => (isAboutPage ? null : readInitialSnapshot()))
+function AboutPage({ aboutComponent: About }: { aboutComponent: ComponentType<AboutProps> }) {
+  const [checksState, retryChecks] = useChecks(`${base}checks.json`, parseChecksPayload)
+  return (
+    <>
+      <Header packageCount={0} refreshedDate="" page="about" />
+      <Suspense fallback={<main className="about-page" />}>
+        <About checksState={checksState} onRetryChecks={retryChecks} />
+      </Suspense>
+      <AdSlot />
+      <Footer />
+    </>
+  )
+}
+
+function SearchPage({ queryInput }: { queryInput: QueryInputState | null }) {
+  const [catalogSearchUrl] = useState(() => dataAssetUrl("catalog-search"))
+  const [checksSearchUrl] = useState(() => dataAssetUrl("checks-search"))
+  const [checksState] = useChecks(checksSearchUrl, parseSearchChecksPayload)
+  const [initialSnapshot] = useState(readInitialSnapshot)
   const [entries, setEntries] = useState<Entry[]>([]),
     [date, setDate] = useState(""),
-    [loading, setLoading] = useState(!isAboutPage),
+    [loading, setLoading] = useState(true),
     [loadError, setLoadError] = useState(false),
     [reload, setReload] = useState(0)
-  const [query, setQuery] = useState(() => readSearchState(new URL(location.href)).query)
+  const [query, setQuery] = useState(
+    () => queryInput?.text ?? readSearchState(new URL(location.href)).query,
+  )
   const [sort, setSort] = useState(() => readSearchState(new URL(location.href)).sort),
     [openNames, setOpenNames] = useState(() => readSearchState(new URL(location.href)).open),
     [limit, setLimit] = useState(initialPageLimit),
-    [mobileFilters, setMobileFilters] = useState(false)
+    [mobileFilters, setMobileFilters] = useState(false),
+    [mobileSheetLoaded, setMobileSheetLoaded] = useState(false)
   const usingInitialCatalog =
     loading &&
     !loadError &&
@@ -130,16 +172,37 @@ export function App({
     }
   }
 
+  useLayoutEffect(() => {
+    if (queryInput && input.current) restoreQuerySelection(input.current, queryInput)
+    syncQueryScroll()
+  }, [queryInput])
+
   useEffect(() => {
     syncQueryScroll()
   }, [query])
 
+  useEffect(() => whenIdle(preloadPackageDetails), [])
+
   useEffect(() => {
-    if (isAboutPage) return undefined
+    const narrow = matchMedia(mobileLayout)
+    let cancel = () => {}
+    const preload = () => {
+      cancel()
+      if (narrow.matches) cancel = whenIdle(MobileFilterSheet.preload)
+    }
+    preload()
+    narrow.addEventListener("change", preload)
+    return () => {
+      cancel()
+      narrow.removeEventListener("change", preload)
+    }
+  }, [])
+
+  useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
     setLoadError(false)
-    fetch(`${base}catalog-search.json`, {
+    fetch(catalogSearchUrl, {
       signal: controller.signal,
       ...(reload > 0 ? { cache: "reload" } : {}),
     })
@@ -149,7 +212,7 @@ export function App({
       })
       .then((value: unknown) => {
         if (controller.signal.aborted) return
-        const catalog = parseCatalogPayload(value)
+        const catalog = parseSearchCatalogPayload(value)
         setEntries(catalog.entries)
         setDate(catalog.generatedAt)
       })
@@ -160,18 +223,16 @@ export function App({
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [isAboutPage, reload])
+  }, [catalogSearchUrl, reload])
 
   useEffect(() => {
     setLimit(initialPageLimit)
   }, [query, sort])
 
   useEffect(() => {
-    if (!isAboutPage) {
-      const url = writeSearchState(new URL(location.href), { query, sort, open: openNames })
-      if (url.href !== location.href) history.replaceState(history.state, "", url)
-    }
-  }, [isAboutPage, query, sort, openNames])
+    const url = writeSearchState(new URL(location.href), { query, sort, open: openNames })
+    if (url.href !== location.href) history.replaceState(history.state, "", url)
+  }, [query, sort, openNames])
 
   useEffect(() => {
     const pop = () => {
@@ -309,6 +370,9 @@ export function App({
   )
 
   const clearQuery = useCallback(() => setQuery(""), [])
+  const focusQuery = useCallback(() => {
+    requestAnimationFrame(() => input.current?.focus())
+  }, [])
   const handleOwner = useCallback((owner: string) => qualify("user", owner, true), [qualify])
   const handleTopic = useCallback((topic: string) => qualify("topic", topic, true), [qualify])
   const toggleOpen = useCallback((name: string, open: boolean) => {
@@ -377,260 +441,210 @@ export function App({
       <Header
         packageCount={pendingSnapshot?.totalEntries ?? entries.length}
         refreshedDate={pendingSnapshot?.generatedAt ?? date}
-        page={isAboutPage ? "about" : "search"}
+        page="search"
       />
-      {isAboutPage ? (
-        AboutComponent ? (
-          <AboutComponent
-            checksState={checksState}
-            onRetryChecks={() => setChecksReload((current) => current + 1)}
-          />
-        ) : (
-          <Suspense fallback={<main className="about-page" />}>
-            <LazyAbout
-              checksState={checksState}
-              onRetryChecks={() => setChecksReload((current) => current + 1)}
-            />
-          </Suspense>
-        )
-      ) : (
-        <div className="layout">
-          <aside aria-label="Package filters">{filters}</aside>
-          <main>
-            <h1 className="sr-only">Emacs packages</h1>
-            <SearchField
-              className="searchbox"
-              aria-label="Search packages"
-              value={query}
-              onChange={setQuery}
-              isInvalid={Boolean(parsed.error)}
-            >
-              <Search size={18} />
-              <div className="query-field">
-                <div ref={highlight} className="query-highlight" aria-hidden="true">
-                  {querySegments.map((segment, index) =>
-                    segment.kind === "value" ? (
-                      <span key={index} className="query-token-value">
-                        {segment.text}
-                      </span>
-                    ) : (
-                      <span key={index}>{segment.text}</span>
-                    ),
-                  )}
-                  {"\u200b"}
-                </div>
-                <Input
-                  ref={input}
-                  id="query"
-                  type="search"
-                  aria-invalid={Boolean(parsed.error)}
-                  aria-describedby="query-status"
-                  placeholder="Search packages or user:minad topic:completion"
-                  onScroll={syncQueryScroll}
-                  onInput={syncQueryScroll}
-                  onSelect={syncQueryScroll}
-                  onKeyUp={syncQueryScroll}
-                />
-              </div>
-              <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
-            </SearchField>
-            <p
-              id="query-status"
-              className={`query-status${parsed.error ? " query-error" : ""}`}
-              role={parsed.error ? "alert" : "status"}
-            >
-              {parsed.error}
-            </p>
-            {!loading && !loadError && prefix && (
-              <div className="prefix-status">
-                <p role="status">
-                  {prefix.packages.length
-                    ? `“${prefix.prefix}” is in use.`
-                    : `“${prefix.prefix}” is free in this catalog.`}
-                </p>
-                {prefix.packages.length > 0 && (
-                  <Disclosure className="requirements">
-                    <Button slot="trigger">
-                      <ChevronDown size={12} aria-hidden="true" />
-                      {prefix.packages.length === 1
-                        ? "1 matching package"
-                        : `${prefix.packages.length} matching packages`}
-                    </Button>
-                    <DisclosurePanel>
-                      <ul>
-                        {prefix.packages.map(({ name, sources: pkgSources }) => (
-                          <li key={name}>
-                            <strong>{name}</strong>:{" "}
-                            {pkgSources.map((source) => sourceLabels[source]).join(", ")}
-                          </li>
-                        ))}
-                      </ul>
-                    </DisclosurePanel>
-                  </Disclosure>
+      <div className="layout">
+        <aside aria-label="Package filters">{filters}</aside>
+        <main>
+          <h1 className="sr-only">Emacs packages</h1>
+          <SearchField
+            className="searchbox"
+            aria-label="Search packages"
+            value={query}
+            onChange={setQuery}
+            isInvalid={Boolean(parsed.error)}
+          >
+            <Search size={18} />
+            <div className="query-field">
+              <div ref={highlight} className="query-highlight" aria-hidden="true">
+                {querySegments.map((segment, index) =>
+                  segment.kind === "value" ? (
+                    <span key={index} className="query-token-value">
+                      {segment.text}
+                    </span>
+                  ) : (
+                    <span key={index}>{segment.text}</span>
+                  ),
                 )}
+                {"\u200b"}
               </div>
-            )}
-            <div className="toolbar">
-              <h2>
-                <span id="count" aria-live="polite">
-                  {loading && !usingInitialCatalog
-                    ? "Loading…"
-                    : `${totalResultCount.toLocaleString("en")} ${totalResultCount === 1 ? "package" : "packages"}`}
-                </span>
-              </h2>
-              <DialogTrigger isOpen={mobileFilters} onOpenChange={setMobileFilters}>
-                <Button className="mobile-filter" id="mobile-filter" aria-expanded={mobileFilters}>
-                  <SlidersHorizontal size={14} aria-hidden="true" />
-                  Filters
-                </Button>
-                <ModalOverlay className="filter-overlay" isDismissable>
-                  <Modal className="filter-modal">
-                    <Dialog className="filter-dialog" aria-label="Package filters">
-                      {({ close }) => (
-                        <>
-                          <div className="sheet-heading">
-                            <Heading slot="title">Filters</Heading>
-                            <Button
-                              className="icon-button"
-                              aria-label="Close filters"
-                              onPress={close}
-                            >
-                              <X size={20} aria-hidden="true" />
-                            </Button>
-                          </div>
-                          <div className="sheet-content">
-                            {parsed.error && (
-                              <div className="sheet-error" role="alert">
-                                <p>{parsed.error}</p>
-                                <div className="sheet-error-actions">
-                                  <Button
-                                    ref={mobileEditQueryButton}
-                                    className="clear edit-query-button"
-                                    onPress={() => {
-                                      close()
-                                      requestAnimationFrame(() => input.current?.focus())
-                                    }}
-                                  >
-                                    Edit search query
-                                  </Button>
-                                  <Button className="clear" onPress={clearQuery}>
-                                    Clear all filters
-                                  </Button>
-                                </div>
-                              </div>
-                            )}
-                            {filters}
-                          </div>
-                          <div className="sheet-footer">
-                            <Button
-                              className="show-results"
-                              onPress={() => {
-                                close()
-                                if (parsed.error) {
-                                  requestAnimationFrame(() => input.current?.focus())
-                                }
-                              }}
-                            >
-                              {parsed.error
-                                ? "Edit search query"
-                                : `Show ${totalResultCount.toLocaleString("en")} packages`}
-                            </Button>
-                          </div>
-                        </>
-                      )}
-                    </Dialog>
-                  </Modal>
-                </ModalOverlay>
-              </DialogTrigger>
-              <Select
-                aria-label="Sort packages"
-                name="sort"
-                value={sort}
-                onChange={(value) => {
-                  if (isSortOrder(value)) setSort(value)
-                }}
-              >
-                <Button id="sort" className="sort-trigger">
-                  <SelectValue />
-                  <ChevronDown size={14} aria-hidden="true" />
-                </Button>
-                <Popover className="sort-popover">
-                  <ListBox className="sort-options">
-                    <ListBoxItem id="stars">Most starred</ListBoxItem>
-                    <ListBoxItem id="updated">Recently updated</ListBoxItem>
-                    <ListBoxItem id="name">Name A–Z</ListBoxItem>
-                  </ListBox>
-                </Popover>
-              </Select>
+              <Input
+                ref={input}
+                id="query"
+                type="search"
+                aria-invalid={Boolean(parsed.error)}
+                aria-describedby="query-status"
+                placeholder="Search packages or user:minad topic:completion"
+                onScroll={syncQueryScroll}
+                onInput={syncQueryScroll}
+                onSelect={syncQueryScroll}
+                onKeyUp={syncQueryScroll}
+              />
             </div>
-            <div className="columns" aria-hidden="true">
-              <span className="colname">Package</span>
-              <span>Stars</span>
-              <span className="date-head">Updated</span>
-              <span />
-            </div>
-            <div className="results-card">
-              {loading && !usingInitialCatalog ? (
-                <div className="loader" role="status">
-                  <span className="sr-only">Loading the package catalog…</span>
-                  {Array.from({ length: 6 }, (_, i) => (
-                    <div className="skeleton-row" key={i} aria-hidden="true">
-                      <span />
-                      <div>
-                        <i />
-                        <i />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : loadError ? (
-                <div className="result-error" role="alert">
-                  <p>Could not load the package catalog.</p>
-                  <Button className="clear" onPress={() => setReload(reload + 1)}>
-                    Try again
+            <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
+          </SearchField>
+          <p
+            id="query-status"
+            className={`query-status${parsed.error ? " query-error" : ""}`}
+            role={parsed.error ? "alert" : "status"}
+          >
+            {parsed.error}
+          </p>
+          {!loading && !loadError && prefix && (
+            <div className="prefix-status">
+              <p role="status">
+                {prefix.packages.length
+                  ? `“${prefix.prefix}” is in use.`
+                  : `“${prefix.prefix}” is free in this catalog.`}
+              </p>
+              {prefix.packages.length > 0 && (
+                <Disclosure className="requirements">
+                  <Button slot="trigger">
+                    <ChevronDown size={12} aria-hidden="true" />
+                    {prefix.packages.length === 1
+                      ? "1 matching package"
+                      : `${prefix.packages.length} matching packages`}
                   </Button>
-                </div>
-              ) : (
-                <>
-                  <div id="results">
-                    {displayedEntries.map((entry) => (
-                      <PackageRow
-                        key={entry.id}
-                        entry={entry}
-                        checks={effectiveChecks}
-                        preferredPackage={matchingPackage(entry, state.filters)}
-                        opened={openSet.has(entry.name.toLowerCase())}
-                        onToggleOpen={toggleOpen}
-                        onOwner={handleOwner}
-                        onTopic={handleTopic}
-                      />
-                    ))}
-                  </div>
-                  {!totalResultCount && !state.error && (
-                    <div className="empty">
-                      No packages match these filters.
-                      <br />
-                      <Button
-                        className="clear"
-                        style={{ marginTop: 14 }}
-                        onPress={() => setQuery("")}
-                      >
-                        Clear filters
-                      </Button>
-                    </div>
-                  )}
-                  {totalResultCount > displayedEntries.length && (
-                    <Button className="more" onPress={() => setLimit(displayedLimit + 30)}>
-                      Show more packages ({displayedEntries.length.toLocaleString("en")} of{" "}
-                      {totalResultCount.toLocaleString("en")}) ↓
-                    </Button>
-                  )}
-                </>
+                  <DisclosurePanel>
+                    <ul>
+                      {prefix.packages.map(({ name, sources: pkgSources }) => (
+                        <li key={name}>
+                          <strong>{name}</strong>:{" "}
+                          {pkgSources.map((source) => sourceLabels[source]).join(", ")}
+                        </li>
+                      ))}
+                    </ul>
+                  </DisclosurePanel>
+                </Disclosure>
               )}
             </div>
-          </main>
-        </div>
-      )}
+          )}
+          <div className="toolbar">
+            <h2>
+              <span id="count" aria-live="polite">
+                {loading && !usingInitialCatalog
+                  ? "Loading…"
+                  : `${totalResultCount.toLocaleString("en")} ${totalResultCount === 1 ? "package" : "packages"}`}
+              </span>
+            </h2>
+            <DialogTrigger
+              isOpen={mobileFilters}
+              onOpenChange={(open) => {
+                setMobileFilters(open)
+                if (open) setMobileSheetLoaded(true)
+              }}
+            >
+              <Button
+                className="mobile-filter"
+                id="mobile-filter"
+                aria-expanded={mobileFilters}
+                onPointerEnter={MobileFilterSheet.preload}
+                onTouchStart={MobileFilterSheet.preload}
+                onFocus={MobileFilterSheet.preload}
+              >
+                <SlidersHorizontal size={14} aria-hidden="true" />
+                Filters
+              </Button>
+              {(mobileFilters || mobileSheetLoaded) && (
+                <MobileFilterSheet
+                  error={parsed.error}
+                  resultCount={totalResultCount}
+                  editQueryRef={mobileEditQueryButton}
+                  onEditQuery={focusQuery}
+                  onClearAll={clearQuery}
+                >
+                  {filters}
+                </MobileFilterSheet>
+              )}
+            </DialogTrigger>
+            <Select
+              aria-label="Sort packages"
+              name="sort"
+              value={sort}
+              onChange={(value) => {
+                if (isSortOrder(value)) setSort(value)
+              }}
+            >
+              <Button id="sort" className="sort-trigger">
+                <SelectValue />
+                <ChevronDown size={14} aria-hidden="true" />
+              </Button>
+              <Popover className="sort-popover">
+                <ListBox className="sort-options">
+                  <ListBoxItem id="stars">Most starred</ListBoxItem>
+                  <ListBoxItem id="updated">Recently updated</ListBoxItem>
+                  <ListBoxItem id="name">Name A–Z</ListBoxItem>
+                </ListBox>
+              </Popover>
+            </Select>
+          </div>
+          <div className="columns" aria-hidden="true">
+            <span className="colname">Package</span>
+            <span>Stars</span>
+            <span className="date-head">Updated</span>
+            <span />
+          </div>
+          <div className="results-card">
+            {loading && !usingInitialCatalog ? (
+              <div className="loader" role="status">
+                <span className="sr-only">Loading the package catalog…</span>
+                {Array.from({ length: 6 }, (_, i) => (
+                  <div className="skeleton-row" key={i} aria-hidden="true">
+                    <span />
+                    <div>
+                      <i />
+                      <i />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : loadError ? (
+              <div className="result-error" role="alert">
+                <p>Could not load the package catalog.</p>
+                <Button className="clear" onPress={() => setReload(reload + 1)}>
+                  Try again
+                </Button>
+              </div>
+            ) : (
+              <>
+                <div id="results">
+                  {displayedEntries.map((entry) => (
+                    <PackageRow
+                      key={entry.id}
+                      entry={entry}
+                      checks={effectiveChecks}
+                      preferredPackage={matchingPackage(entry, state.filters)}
+                      opened={openSet.has(entry.name.toLowerCase())}
+                      onToggleOpen={toggleOpen}
+                      onOwner={handleOwner}
+                      onTopic={handleTopic}
+                    />
+                  ))}
+                </div>
+                {!totalResultCount && !state.error && (
+                  <div className="empty">
+                    No packages match these filters.
+                    <br />
+                    <Button
+                      className="clear"
+                      style={{ marginTop: 14 }}
+                      onPress={() => setQuery("")}
+                    >
+                      Clear filters
+                    </Button>
+                  </div>
+                )}
+                {totalResultCount > displayedEntries.length && (
+                  <Button className="more" onPress={() => setLimit(displayedLimit + 30)}>
+                    Show more packages ({displayedEntries.length.toLocaleString("en")} of{" "}
+                    {totalResultCount.toLocaleString("en")}) ↓
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
+        </main>
+      </div>
       <AdSlot />
       <Footer />
     </>

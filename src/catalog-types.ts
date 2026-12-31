@@ -1,7 +1,6 @@
 import {
   invalid,
   parseArray,
-  parseBoolean,
   parseCount,
   parseInteger,
   parseRecord,
@@ -93,28 +92,94 @@ export function normalizeSafeUrl(
   return url.href
 }
 
-/** The catalog without the fields that only package pages and external readers use. */
-export function slimCatalogForSearch(catalog: Catalog): Catalog {
+/** Whether the entry is a repository on GitHub, for a URL that the catalog accepts. */
+export function isGithubRepository(entry: Pick<Entry, "name" | "url">): boolean {
+  return (
+    repositoryNamePattern.test(entry.name) && /^https?:\/\/github\.com(?:\/|$)/i.test(entry.url)
+  )
+}
+
+/**
+ * The version of every archive package in a parsed search catalog. The search page needs to know
+ * only that the archive has built the package.
+ */
+export const searchCatalogVersion = "*"
+
+type SearchArchivePackage = {
+  name: string
+  source: ArchiveSource
+  /** Set when the archive has no version of the package. */
+  unbuilt?: true
+  /** Absent when it is the URL of the entry, and null when the package has no Git URL. */
+  gitUrl?: string | null
+}
+type SearchMelpaRecipe = {
+  name: string
+  /** Absent for `github`. */
+  fetcher?: string
+  branch?: string
+  lispDir?: string
+}
+type SearchCatalogEntry = Pick<
+  Entry,
+  "id" | "name" | "description" | "topics" | "license" | "language"
+> &
+  Partial<Pick<Entry, "stars" | "updated" | "packageName" | "sources">> & {
+    /** Absent when the entry is the GitHub repository in `name`. */
+    url?: string
+    archived?: true
+    fork?: true
+    ownerType?: "Organization"
+    archives?: SearchArchivePackage[]
+    melpaRecipes?: SearchMelpaRecipe[]
+  }
+export type SearchCatalogPayload = {
+  generatedAt: string
+  sources: string[]
+  entries: SearchCatalogEntry[]
+}
+
+function githubRepositoryUrl(name: string): string {
+  return `https://github.com/${name}`
+}
+
+/** The fields of the search page, without those that `parseSearchCatalogPayload` restores. */
+export function encodeSearchCatalog(catalog: Catalog): SearchCatalogPayload {
   return {
-    ...catalog,
+    generatedAt: catalog.generatedAt,
+    sources: catalog.sources,
     entries: catalog.entries.map((entry) => ({
-      ...entry,
-      ...(entry.archives && {
-        archives: entry.archives.map(({ name, source, version, gitUrl }) => ({
-          name,
-          source,
-          ...(version !== undefined && { version }),
-          ...(gitUrl !== undefined && { gitUrl }),
-        })),
-      }),
+      id: entry.id,
+      name: entry.name,
+      description: entry.description,
+      ...((!repositoryNamePattern.test(entry.name) ||
+        entry.url !== githubRepositoryUrl(entry.name)) && { url: entry.url }),
+      ...(entry.stars !== undefined && { stars: entry.stars }),
+      ...(entry.updated !== undefined && { updated: entry.updated }),
+      ...(entry.archived && { archived: true }),
+      ...(entry.fork && { fork: true }),
+      topics: entry.topics,
+      license: entry.license,
+      language: entry.language,
+      ...(entry.ownerType === "Organization" && { ownerType: entry.ownerType }),
+      ...(entry.packageName !== undefined && { packageName: entry.packageName }),
       ...(entry.melpaRecipes && {
         melpaRecipes: entry.melpaRecipes.map(({ name, fetcher, branch, lispDir }) => ({
           name,
-          fetcher,
+          ...(fetcher !== "github" && { fetcher }),
           ...(branch !== undefined && { branch }),
           ...(lispDir !== undefined && { lispDir }),
         })),
       }),
+      ...(entry.archives && {
+        archives: entry.archives.map(({ name, source, version, gitUrl }) => ({
+          name,
+          source,
+          ...(!version && { unbuilt: true }),
+          ...(gitUrl !== entry.url && { gitUrl: gitUrl ?? null }),
+        })),
+      }),
+      ...(entry.sources && { sources: entry.sources }),
     })),
   }
 }
@@ -143,17 +208,22 @@ function parseNullableString(value: unknown, field: string): string | null {
   return value === null ? null : parseString(value, field)
 }
 
-function parseArchivePackage(value: unknown): ArchivePackage {
+/** Accept only `true`, since the payload leaves out the default. */
+function parseFlag(value: unknown, field: string): true {
+  return value === true ? value : invalid(field)
+}
+
+function parseArchivePackage(value: unknown, entryUrl: string): ArchivePackage {
   const input = parseRecord(value, "archive package")
   const source = parseString(input.source, "archive source")
   const pkg: ArchivePackage = {
     name: parsePackageName(input.name, "archive package name"),
     source: isArchiveSource(source) ? source : invalid("archive source"),
   }
-  if (input.summary !== undefined) pkg.summary = parseString(input.summary, "archive summary")
-  if (input.version !== undefined) pkg.version = parseString(input.version, "archive version")
-  if (input.url !== undefined) pkg.url = parseUrl(input.url, "archive URL", webProtocols)
-  if (input.gitUrl !== undefined) {
+  if (input.unbuilt === undefined) pkg.version = searchCatalogVersion
+  else parseFlag(input.unbuilt, "unbuilt archive package")
+  if (input.gitUrl === undefined) pkg.gitUrl = entryUrl
+  else if (input.gitUrl !== null) {
     pkg.gitUrl = parseUrl(input.gitUrl, "archive Git URL", gitProtocols)
   }
   return pkg
@@ -163,37 +233,41 @@ function parseMelpaRecipe(value: unknown): MelpaRecipe {
   const input = parseRecord(value, "MELPA recipe")
   const recipe: MelpaRecipe = {
     name: parsePackageName(input.name, "MELPA recipe name"),
-    fetcher: parseText(input.fetcher, "MELPA recipe fetcher"),
+    fetcher:
+      input.fetcher === undefined ? "github" : parseText(input.fetcher, "MELPA recipe fetcher"),
   }
-  for (const key of ["repo", "url", "branch", "commit"] as const) {
-    if (input[key] !== undefined) recipe[key] = parseText(input[key], `MELPA recipe ${key}`)
-  }
-  for (const key of ["files", "lispDir"] as const) {
-    if (input[key] !== undefined) recipe[key] = parseString(input[key], `MELPA recipe ${key}`)
+  if (input.branch !== undefined) recipe.branch = parseText(input.branch, "MELPA recipe branch")
+  if (input.lispDir !== undefined) {
+    recipe.lispDir = parseString(input.lispDir, "MELPA recipe Lisp directory")
   }
   return recipe
 }
 
+function parseEntryUrl(value: unknown, name: string): string {
+  if (value !== undefined) return parseUrl(value, "entry URL", webProtocols)
+  return repositoryNamePattern.test(name) ? githubRepositoryUrl(name) : invalid("entry URL")
+}
+
 function parseEntry(value: unknown): Entry {
   const input = parseRecord(value, "entry")
+  const name = parseEntryName(input.name, "entry name")
+  const url = parseEntryUrl(input.url, name)
   const entry: Entry = {
     id: parseInteger(input.id, "entry ID"),
-    name: parseEntryName(input.name, "entry name"),
+    name,
     description: parseString(input.description, "entry description"),
-    url: parseUrl(input.url, "entry URL", webProtocols),
+    url,
     topics: parseArray(input.topics, "entry topics", parseString),
     license: parseNullableString(input.license, "entry license"),
-    language: parseNullableString(input.language ?? null, "entry language"),
+    language: parseNullableString(input.language, "entry language"),
   }
   if (input.stars !== undefined) entry.stars = parseCount(input.stars, "entry stars")
   if (input.updated !== undefined) entry.updated = parseUtcDateTime(input.updated, "entry update")
-  if (input.archived !== undefined) entry.archived = parseBoolean(input.archived, "entry archived")
-  if (input.fork !== undefined) entry.fork = parseBoolean(input.fork, "entry fork")
+  if (input.archived !== undefined) entry.archived = parseFlag(input.archived, "entry archived")
+  if (input.fork !== undefined) entry.fork = parseFlag(input.fork, "entry fork")
   if (input.ownerType !== undefined) {
     entry.ownerType =
-      input.ownerType === "User" || input.ownerType === "Organization"
-        ? input.ownerType
-        : invalid("entry owner type")
+      input.ownerType === "Organization" ? input.ownerType : invalid("entry owner type")
   }
   if (input.packageName !== undefined) {
     entry.packageName = parsePackageName(input.packageName, "entry package name")
@@ -202,7 +276,9 @@ function parseEntry(value: unknown): Entry {
     entry.melpaRecipes = parseArray(input.melpaRecipes, "MELPA recipes", parseMelpaRecipe)
   }
   if (input.archives !== undefined) {
-    entry.archives = parseArray(input.archives, "archive packages", parseArchivePackage)
+    entry.archives = parseArray(input.archives, "archive packages", (item) =>
+      parseArchivePackage(item, url),
+    )
   }
   if (input.sources !== undefined) {
     entry.sources = parseArray(input.sources, "entry sources", parseSource)
@@ -210,8 +286,11 @@ function parseEntry(value: unknown): Entry {
   return entry
 }
 
-/** Accept the same catalogs as `catalogSchema`, without Zod in the browser. */
-export function parseCatalogPayload(value: unknown): Catalog {
+/**
+ * The catalog of the search page from the payload of `encodeSearchCatalog`. An absent `archived`,
+ * `fork` or `ownerType` means the default, as in the searches.
+ */
+export function parseSearchCatalogPayload(value: unknown): Catalog {
   const input = parseRecord(value, "catalog")
   const entries = parseArray(input.entries, "catalog entries", parseEntry)
   if (new Set(entries.map(({ id }) => id)).size !== entries.length) invalid("duplicate entry ID")

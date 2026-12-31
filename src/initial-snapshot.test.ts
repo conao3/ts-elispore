@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test"
-import type { Catalog, Entry } from "./catalog-types"
+import { searchCatalogVersion, type Catalog, type Entry } from "./catalog-types"
 import type { Checks } from "./checks-data"
 import {
   buildInitialSnapshot,
+  encodeInitialSnapshot,
   initialPageLimit,
   initialSnapshotId,
   readInitialSnapshot,
@@ -81,9 +82,11 @@ describe("initial snapshot", () => {
       Array.from({ length: initialPageLimit }, (_, index) => index + 1),
     )
     expect(snapshot.entries[0]?.archives).toStrictEqual([
-      { name: "package-1", source: "melpa", version: "1" },
+      { name: "package-1", source: "melpa", version: searchCatalogVersion },
     ])
-    expect(snapshot.checks.rules).toEqual(checks.rules)
+    expect(snapshot.checks.rules).toEqual([
+      { id: "main-file", title: "Main file", description: "", level: "required" },
+    ])
     expect(Object.keys(snapshot.checks.results)).toEqual(
       snapshot.entries.map(({ id }) => `melpa/package-${id}`),
     )
@@ -101,16 +104,19 @@ describe("initial snapshot", () => {
   it("is null when the page has no valid snapshot", () => {
     stubSnapshotText(null)
     expect(readInitialSnapshot()).toBeNull()
+    const payload = encodeInitialSnapshot(snapshot)
+    stubSnapshotText(JSON.stringify(payload))
+    expect(readInitialSnapshot()).not.toBeNull()
     for (const value of [
       null,
-      { ...snapshot, generatedAt: "yesterday" },
-      { ...snapshot, totalEntries: -1 },
-      { ...snapshot, defaultResultCount: "40" },
-      { ...snapshot, categories: [{ label: "All packages", topic: "" }] },
-      { ...snapshot, sourceOptions: ["elpa"] },
-      { ...snapshot, licenseOptions: [null] },
-      { ...snapshot, entries: [{ id: 1 }] },
-      { ...snapshot, checks: { version: "invalid" } },
+      { ...payload, generatedAt: "yesterday" },
+      { ...payload, totalEntries: -1 },
+      { ...payload, defaultResultCount: "40" },
+      { ...payload, categories: [{ label: "All packages", topic: "" }] },
+      { ...payload, sourceOptions: ["elpa"] },
+      { ...payload, licenseOptions: [null] },
+      { ...payload, entries: [{ id: 1 }] },
+      { ...payload, checks: { version: "invalid" } },
     ]) {
       stubSnapshotText(JSON.stringify(value))
       expect(readInitialSnapshot()).toBeNull()

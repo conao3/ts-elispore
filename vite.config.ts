@@ -4,9 +4,10 @@ import tailwindcss from "@tailwindcss/vite"
 import { publishedCatalog } from "./scripts/catalog-import.ts"
 import { readPackageDetails } from "./scripts/package-details.ts"
 import { adsenseHead } from "./src/adsense.ts"
-import { catalogSchema, slimCatalogForSearch } from "./src/catalog.ts"
-import { checksSchema } from "./src/checks.ts"
+import { catalogSchema, encodeSearchCatalog, parseSearchCatalogPayload } from "./src/catalog.ts"
+import { checksSchema, encodeSearchChecks, parseSearchChecksPayload } from "./src/checks.ts"
 import { catalogPackages } from "./src/package-details.ts"
+import { createHash } from "node:crypto"
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 
@@ -84,7 +85,10 @@ function replaceExactCount(
   return output
 }
 
-export function buildAboutHtml(indexHtml: string, aboutChunkHref?: string): string {
+/** `app` fetches the rules in the browser, and `static` has no JavaScript of the search page. */
+export type AboutPage = { kind: "app"; checksHref: string; chunkHref: string } | { kind: "static" }
+
+export function buildAboutHtml(indexHtml: string, page: AboutPage): string {
   const seenOgProperties = new Set<string>()
   const out = replaceExactCount(indexHtml, /<head>[\s\S]*?<\/head>/, 1, "<head>", (head) => {
     let updated = head
@@ -109,9 +113,19 @@ export function buildAboutHtml(indexHtml: string, aboutChunkHref?: string): stri
       'link[rel="canonical"]',
       () => `<link rel="canonical" href="${escapeHtml(aboutUrl)}" />`,
     )
-    updated = updated.replace(
-      /\s*<link\s+rel="preload"\s+href="[^"]*catalog(?:-search)?\.json"[^>]*>/g,
-      "",
+    updated = replaceExactCount(
+      updated,
+      /\s*<link\s+rel="preconnect"[^>]*>/g,
+      2,
+      "avatar preconnect",
+      () => "",
+    )
+    updated = replaceExactCount(
+      updated,
+      /\s*<link\s+rel="preload"\s[^>]*as="fetch"[^>]*>/g,
+      2,
+      "search data preload",
+      () => "",
     )
     updated = replaceExactCount(
       updated,
@@ -134,14 +148,21 @@ export function buildAboutHtml(indexHtml: string, aboutChunkHref?: string): stri
       'script[type="application/ld+json"]',
       () => `<script type="application/ld+json">${serializeJsonLd(aboutStructuredData)}</script>`,
     )
-    if (aboutChunkHref) {
-      updated = updated.replace(
-        "</head>",
-        () =>
-          `  <link rel="modulepreload" crossorigin href="${escapeHtml(aboutChunkHref)}" />\n  </head>`,
+    if (page.kind === "static") {
+      updated = replaceExactCount(
+        updated,
+        /\s*<script type="module"[^>]*><\/script>/g,
+        1,
+        "module script",
+        () => "",
       )
+      return updated.replace(/\s*<link\s+rel="modulepreload"[^>]*>/g, "")
     }
-    return updated
+    return updated.replace(
+      "</head>",
+      () =>
+        `  <link rel="modulepreload" crossorigin href="${escapeHtml(page.chunkHref)}" />\n    <link rel="preload" href="${escapeHtml(page.checksHref)}" as="fetch" crossorigin="anonymous" />\n  </head>`,
+    )
   })
   if (seenOgProperties.size !== Object.keys(aboutOpenGraph).length) {
     throw new Error(
@@ -151,16 +172,26 @@ export function buildAboutHtml(indexHtml: string, aboutChunkHref?: string): stri
   return out
 }
 
-/** The catalog for the search page, from the JSON text of the published catalog. */
+/** The catalog of the search page, from the JSON text of the published catalog. */
 function searchCatalog(published: string): string {
-  const catalog = catalogSchema.parse(JSON.parse(published))
-  return JSON.stringify(catalogSchema.parse(slimCatalogForSearch(catalog)))
+  const payload = encodeSearchCatalog(catalogSchema.parse(JSON.parse(published)))
+  parseSearchCatalogPayload(payload)
+  return JSON.stringify(payload)
 }
 
-function isCatalogInputPath(root: string, filePath: string): boolean {
+/** The package checks of the search page, from the published report. */
+function searchChecks(root: string): string {
+  const report: unknown = JSON.parse(readFileSync(join(root, "public/checks.json"), "utf8"))
+  const payload = encodeSearchChecks(checksSchema.parse(report))
+  parseSearchChecksPayload(payload)
+  return JSON.stringify(payload)
+}
+
+function isDataInputPath(root: string, filePath: string): boolean {
   const rel = relative(root, filePath).replaceAll("\\", "/")
   return (
     rel === "public/catalog.json" ||
+    rel === "public/checks.json" ||
     rel === "examples/melpa-lisp-dirs.json" ||
     rel === "examples/package-archives.jsonl.gz" ||
     rel === "examples/github-metadata.jsonl.gz" ||
@@ -186,6 +217,106 @@ function packagePages(): Plugin {
   }
 }
 
+function hashedAsset(name: string, source: string) {
+  const hash = createHash("sha256").update(source).digest("hex").slice(0, 8)
+  return { fileName: `assets/${name}-${hash}.json`, source }
+}
+
+/**
+ * Serve the catalog for external readers and the payloads of the search page. A build names the
+ * payloads after their content and writes their URLs only into the preload links of `index.html`,
+ * so browsers cache them as immutable without invalidating the main JavaScript chunk on refresh.
+ */
+function dataAssets(): Plugin {
+  let root = ""
+  let urls = { catalogSearchUrl: "", checksSearchUrl: "" }
+  let assets: { fileName: string; source: string }[] = []
+  return {
+    name: "elispore-data-assets",
+    configResolved(config) {
+      root = config.root
+      urls = {
+        catalogSearchUrl: `${config.base}catalog-search.json`,
+        checksSearchUrl: `${config.base}checks-search.json`,
+      }
+    },
+    buildStart() {
+      if (this.environment.config.command !== "build") return
+      const { base } = this.environment.config
+      const published = publishedCatalog(root)
+      const catalogSearch = hashedAsset("catalog-search", searchCatalog(published))
+      const checksSearch = hashedAsset("checks-search", searchChecks(root))
+      assets = [{ fileName: "catalog.json", source: published }, catalogSearch, checksSearch]
+      urls = {
+        catalogSearchUrl: base + catalogSearch.fileName,
+        checksSearchUrl: base + checksSearch.fileName,
+      }
+    },
+    transformIndexHtml: () => [
+      {
+        tag: "link",
+        attrs: {
+          rel: "preload",
+          href: urls.catalogSearchUrl,
+          as: "fetch",
+          crossorigin: "anonymous",
+          "data-elispore": "catalog-search",
+        },
+        injectTo: "head" as const,
+      },
+      {
+        tag: "link",
+        attrs: {
+          rel: "preload",
+          href: urls.checksSearchUrl,
+          as: "fetch",
+          crossorigin: "anonymous",
+          "data-elispore": "checks-search",
+        },
+        injectTo: "head" as const,
+      },
+    ],
+    configureServer(server) {
+      const cache = new Map<string, string>()
+      const cached = (name: string, read: () => string) => {
+        const text = cache.get(name) ?? read()
+        cache.set(name, text)
+        return text
+      }
+      const catalog = () => cached("catalog", () => publishedCatalog(root))
+      const { base } = server.config
+      const routes = new Map([
+        [`${base}catalog.json`, catalog],
+        [urls.catalogSearchUrl, () => cached("catalog-search", () => searchCatalog(catalog()))],
+        [urls.checksSearchUrl, () => cached("checks-search", () => searchChecks(root))],
+      ])
+      const invalidate = (filePath: string) => {
+        if (isDataInputPath(root, filePath)) cache.clear()
+      }
+      server.watcher.on("change", invalidate)
+      server.watcher.on("add", invalidate)
+      server.watcher.on("unlink", invalidate)
+      server.middlewares.use((request, response, next) => {
+        const read = routes.get(request.url?.split("?")[0] ?? "")
+        if (!read) {
+          next()
+          return
+        }
+        try {
+          const text = read()
+          response.setHeader("Content-Type", "application/json")
+          response.end(text)
+        } catch (error) {
+          next(error)
+        }
+      })
+    },
+    generateBundle() {
+      for (const asset of assets) this.emitFile({ type: "asset", ...asset })
+    },
+  }
+}
+
 /** Replace the files that describe the other site and write the static pages. */
 function toolsSite(): Plugin {
   let root = ""
@@ -202,8 +333,6 @@ function toolsSite(): Plugin {
     transformIndexHtml: (html) =>
       html
         .replaceAll(productionUrl, siteUrl)
-        .replaceAll('href="/catalog-search.json"', `href="${toolsBase}catalog-search.json"`)
-        .replaceAll('href="/checks.json"', `href="${toolsBase}checks.json"`)
         .replaceAll("Elispore | Emacs packages on GitHub", "Emacs package search | Elispore")
         .replace("</head>", () => `${adsenseHead}\n  </head>`),
     writeBundle(_, bundle) {
@@ -317,60 +446,27 @@ export default defineConfig({
         const directory = join(options.dir, "about")
         mkdirSync(directory, { recursive: true })
         const index = readFileSync(join(options.dir, "index.html"), "utf8")
+        if (tools) {
+          writeFileSync(join(directory, "index.html"), buildAboutHtml(index, { kind: "static" }))
+          return
+        }
         const aboutChunk = Object.values(bundle).find(
           (file) =>
             file.type === "chunk" &&
             file.facadeModuleId?.replaceAll("\\", "/").endsWith("/src/about.tsx"),
         )
-        const aboutHref =
-          aboutChunk?.type === "chunk"
-            ? `${tools ? toolsBase : "/"}${aboutChunk.fileName}`
-            : undefined
-        const about = buildAboutHtml(index, aboutHref)
-        writeFileSync(join(directory, "index.html"), about)
+        if (!aboutChunk) throw new Error("Missing about chunk")
+        writeFileSync(
+          join(directory, "index.html"),
+          buildAboutHtml(index, {
+            kind: "app",
+            checksHref: "/checks.json",
+            chunkHref: `/${aboutChunk.fileName}`,
+          }),
+        )
       },
     },
-    {
-      name: "elispore-catalog",
-      configureServer(server) {
-        let cachedCatalog: string | null = null
-        let cachedSearchCatalog: string | null = null
-        const invalidate = (filePath: string) => {
-          if (isCatalogInputPath(server.config.root, filePath)) {
-            cachedCatalog = null
-            cachedSearchCatalog = null
-          }
-        }
-        server.watcher.on("change", invalidate)
-        server.watcher.on("add", invalidate)
-        server.watcher.on("unlink", invalidate)
-        server.middlewares.use((request, response, next) => {
-          const path = request.url?.split("?")[0]
-          if (path !== "/catalog.json" && path !== "/catalog-search.json") {
-            next()
-            return
-          }
-          try {
-            cachedCatalog ??= publishedCatalog(server.config.root)
-            if (path === "/catalog-search.json")
-              cachedSearchCatalog ??= searchCatalog(cachedCatalog)
-            response.setHeader("Content-Type", "application/json")
-            response.end(path === "/catalog.json" ? cachedCatalog : cachedSearchCatalog)
-          } catch (error) {
-            next(error)
-          }
-        })
-      },
-      generateBundle() {
-        const published = publishedCatalog(process.cwd())
-        this.emitFile({ type: "asset", fileName: "catalog.json", source: published })
-        this.emitFile({
-          type: "asset",
-          fileName: "catalog-search.json",
-          source: searchCatalog(published),
-        })
-      },
-    },
+    dataAssets(),
   ],
   fmt: {
     semi: false,
@@ -388,6 +484,7 @@ export default defineConfig({
       "public/checks.json",
     ],
     categories: { correctness: "error", suspicious: "warn" },
+    rules: { "no-underscore-dangle": ["warn", { allow: ["__typename"] }] },
     options: { typeAware: true, typeCheck: true },
   },
   test: { include: ["src/**/*.test.{ts,tsx}"] },

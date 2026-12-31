@@ -25,10 +25,9 @@ import {
   type PackagePageData,
   packageSummary,
 } from "./package-page"
-import { highlightQuery, parseQuery } from "./query"
+import { highlightQuery, matchingPackage, parseQuery } from "./query"
 import { defaultQuery } from "./search-state"
 import { base, packagePath } from "./site"
-import { matchingPackage } from "./snippet"
 
 export type SiteInput = {
   origin: string
@@ -327,7 +326,7 @@ export function renderSite(input: SiteInput): Map<string, string> {
       <>
         <Header packageCount={0} refreshedDate="" page="about" />
         <About checksState={{ status: "ready", data: input.checks }} />
-        <AdSlot />
+        <AdSlot pushInline />
         <Footer />
       </>,
     ),

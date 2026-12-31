@@ -37,10 +37,6 @@ export function parseText(value: unknown, field: string): string {
   return typeof value === "string" && value ? value : invalid(field)
 }
 
-export function parseBoolean(value: unknown, field: string): boolean {
-  return typeof value === "boolean" ? value : invalid(field)
-}
-
 export function parseInteger(value: unknown, field: string): number {
   return typeof value === "number" && Number.isSafeInteger(value) ? value : invalid(field)
 }

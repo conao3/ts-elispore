@@ -14,4 +14,13 @@ export function hasPackagePage(name: string): boolean {
   return withPage.has(name)
 }
 
+/** Read a search data asset URL from the preload link in `document.head`. */
+export function dataAssetUrl(name: "catalog-search" | "checks-search"): string {
+  return (
+    document.head
+      .querySelector<HTMLLinkElement>(`link[rel="preload"][data-elispore="${name}"]`)
+      ?.getAttribute("href") ?? `${base}${name}.json`
+  )
+}
+
 export { hasPackagePages }

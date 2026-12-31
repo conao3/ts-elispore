@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { createServer } from "node:http"
-import { readFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { readFile, readdir, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { once } from "node:events"
 import path from "node:path"
 const scratch = path.resolve(".claude-dev/scratch")
@@ -54,8 +54,9 @@ const server = createServer(async (req, res) => {
         for (const [name, value] of rule.headers) res.setHeader(name, value)
       }
     }
-    if (pathname === "/catalog.json" || pathname === "/catalog-search.json") catalogRequests++
-    if (pathname === "/checks.json") {
+    if (/^\/(?:catalog|catalog-search|assets\/catalog-search-[^/]+)\.json$/.test(pathname))
+      catalogRequests++
+    if (/^\/(?:checks|assets\/checks-search-[^/]+)\.json$/.test(pathname)) {
       if (checksMode === "delayed")
         await new Promise((resolve) => {
           releaseChecks = resolve
@@ -1139,6 +1140,15 @@ try {
       checksHeaderResponse.headers.get("content-security-policy") ?? "",
       /connect-src 'self' https:\/\/cloudflareinsights\.com/,
     )
+    const payloads = (await readdir(path.join(dist, "assets"))).filter((name) =>
+      /^(?:catalog|checks)-search-[0-9a-f]{8}\.json$/.test(name),
+    )
+    assert.equal(payloads.length, 2)
+    for (const name of payloads) {
+      const response = await fetch(`${origin}/assets/${name}`, { method: "HEAD" })
+      assert.equal(response.status, 200)
+      assert.equal(response.headers.get("cache-control"), "public, max-age=31536000, immutable")
+    }
     await send("Network.enable")
     await send("Network.setCacheDisabled", { cacheDisabled: true })
     checksMode = "delayed"

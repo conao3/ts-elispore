@@ -215,19 +215,35 @@ test("escapes /about/ HTML once, escapes < in JSON-LD, and asserts all 6 head re
     '{"text":"\\u003c/script>\\u003cscript>"}',
   )
   const indexHtml = readFileSync(fileURLToPath(new URL("../index.html", import.meta.url)), "utf8")
-  const aboutHtml = buildAboutHtml(indexHtml, "/assets/about-a.js")
+  const preloads = ["catalog-search-a", "checks-search-b"]
+    .map((name) => `<link rel="preload" href="/assets/${name}.json" as="fetch" crossorigin>`)
+    .join("\n")
+  const module = '<script type="module" crossorigin src="/assets/index-a.js"></script>'
+  const builtHtml = indexHtml.replace(
+    "</head>",
+    () => `${preloads}\n${module}\n<link rel="modulepreload" href="/assets/b.js">\n</head>`,
+  )
+  const aboutHtml = buildAboutHtml(builtHtml, {
+    kind: "app",
+    checksHref: "/checks.json",
+    chunkHref: "/assets/about-a.js",
+  })
   expect(aboutHtml).toContain('content="About Elispore &amp; Package Checks"')
   expect(aboutHtml).not.toContain("&amp;amp;")
-  expect(indexHtml).toContain('href="/catalog-search.json"')
-  expect(aboutHtml).toContain('href="/checks.json"')
+  expect(aboutHtml.match(/as="fetch"/g)).toHaveLength(1)
+  expect(aboutHtml).toContain('<link rel="preload" href="/checks.json" as="fetch"')
+  expect(aboutHtml).toContain(module)
   expect(aboutHtml).toContain('<link rel="modulepreload" crossorigin href="/assets/about-a.js" />')
-  for (const name of ["catalog-search", "catalog"]) {
-    const html = indexHtml.replace("catalog-search.json", `${name}.json`)
-    expect(buildAboutHtml(html)).not.toContain(`${name}.json`)
-  }
-  expect(() => buildAboutHtml("<html><head><title>Only title</title></head></html>")).toThrow(
-    /Expected 1 meta\[name="description"\]/,
+  const staticHtml = buildAboutHtml(builtHtml, { kind: "static" })
+  expect(staticHtml).toContain('content="About Elispore &amp; Package Checks"')
+  expect(staticHtml).not.toMatch(/as="fetch"|modulepreload|\/assets\//)
+  for (const html of [aboutHtml, staticHtml]) expect(html).not.toContain("preconnect")
+  expect(() => buildAboutHtml(indexHtml, { kind: "static" })).toThrow(
+    /Expected 2 search data preload/,
   )
+  expect(() =>
+    buildAboutHtml("<html><head><title>Only title</title></head></html>", { kind: "static" }),
+  ).toThrow(/Expected 1 meta\[name="description"\]/)
 })
 
 test("requires valid catalog timestamps, unique IDs, and nonnegative integer star counts", () => {

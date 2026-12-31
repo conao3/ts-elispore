@@ -228,6 +228,33 @@ export function packageNames(entry: Entry): string[] {
   return entryIndex(entry).packageNames
 }
 
+/** The package of the entry that the filters name best, or its first one. */
+export function matchingPackage(entry: Entry, filters: Filter[]): string {
+  const names = packageNames(entry)
+  const exactName = names.find((name) =>
+    filters.some(({ key, value }) => key === "package" && value === name.toLowerCase()),
+  )
+  if (exactName) return exactName
+  const terms = [
+    ...new Set(filters.flatMap(({ key, value }) => (key === null && value ? [value] : []))),
+  ]
+  const ranked = names
+    .map((name) => {
+      const normalized = name.toLowerCase()
+      return {
+        name,
+        matched: terms.filter((term) => normalized.includes(term)).length,
+        exact: terms.includes(normalized),
+      }
+    })
+    .filter(({ matched }) => matched > 0)
+  ranked.sort(
+    (a, b) =>
+      b.matched - a.matched || Number(b.exact) - Number(a.exact) || a.name.length - b.name.length,
+  )
+  return ranked[0]?.name ?? names[0] ?? ""
+}
+
 type EntrySearchIndex = {
   nameLower: string
   hasSlash: boolean

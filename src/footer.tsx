@@ -77,6 +77,7 @@ export function Footer() {
                 width={40}
                 height={40}
                 loading="lazy"
+                decoding="async"
               />
               <div>
                 <p className="footer-name">conao3</p>

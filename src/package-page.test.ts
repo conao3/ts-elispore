@@ -1,7 +1,7 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test } from "vite-plus/test"
-import { packagePageNames } from "./components/package-row"
+import { packagePageNames } from "./components/package-row-details"
 import {
   packageDescription,
   PackagePage,

@@ -186,8 +186,9 @@ test("excludes mirrors, forks, and configuration distributions", () => {
   }
 })
 
+const tree = (...names: string[]) => ({ entries: names.map((name) => ({ name, type: "blob" })) })
+
 test("names the package after its library only when the repository has a single one", () => {
-  const tree = (...names: string[]) => ({ entries: names.map((name) => ({ name, type: "blob" })) })
   const generated = [
     "demo-pkg.el",
     "demo-autoloads.el",

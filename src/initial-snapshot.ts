@@ -1,13 +1,18 @@
 import {
-  parseCatalogPayload,
+  encodeSearchCatalog,
+  parseSearchCatalogPayload,
   parseSource,
-  slimCatalogForSearch,
   type Catalog,
   type Entry,
   type Source,
 } from "./catalog-types"
 import { deriveCategories, deriveLicenseOptions, deriveSourceOptions } from "./categories"
-import { checkPackages, parseChecksPayload, type Checks } from "./checks-data"
+import {
+  checkPackages,
+  encodeSearchChecks,
+  parseSearchChecksPayload,
+  type SearchChecks,
+} from "./checks-data"
 import { searchEntries } from "./query"
 import { defaultQuery } from "./search-state"
 import { parseArray, parseCount, parseRecord, parseString } from "./validate"
@@ -25,37 +30,44 @@ export type InitialSnapshot = {
   licenseOptions: string[]
   entries: Entry[]
   /** Every rule, with the results of the packages in `entries`. */
-  checks: Checks
+  checks: SearchChecks
 }
 
-export function buildInitialSnapshot(catalog: Catalog, checks: Checks): InitialSnapshot {
-  const slimmed = slimCatalogForSearch(catalog)
-  const results = searchEntries(slimmed.entries, defaultQuery, "stars")
+export function buildInitialSnapshot(catalog: Catalog, checks: SearchChecks): InitialSnapshot {
+  const searchable = parseSearchCatalogPayload(encodeSearchCatalog(catalog))
+  const results = searchEntries(searchable.entries, defaultQuery, "stars")
   const entries = results.slice(0, initialPageLimit)
   const shownResults = entries.flatMap(checkPackages).flatMap(({ key }) => {
     const result = checks.results[key]
     return result ? [[key, result] as const] : []
   })
   return {
-    generatedAt: slimmed.generatedAt,
-    totalEntries: slimmed.entries.length,
+    generatedAt: searchable.generatedAt,
+    totalEntries: searchable.entries.length,
     defaultResultCount: results.length,
-    categories: deriveCategories(slimmed.entries),
-    sourceOptions: deriveSourceOptions(slimmed.entries),
-    licenseOptions: deriveLicenseOptions(slimmed.entries),
+    categories: deriveCategories(searchable.entries),
+    sourceOptions: deriveSourceOptions(searchable.entries),
+    licenseOptions: deriveLicenseOptions(searchable.entries),
     entries,
-    checks: {
-      version: checks.version,
-      generatedAt: checks.generatedAt,
-      rules: checks.rules,
-      results: Object.fromEntries(shownResults),
-    },
+    checks: parseSearchChecksPayload(
+      encodeSearchChecks({ ...checks, results: Object.fromEntries(shownResults) }),
+    ),
+  }
+}
+
+/** The JSON value of a snapshot, in the formats of the search payloads. */
+export function encodeInitialSnapshot(snapshot: InitialSnapshot) {
+  const { generatedAt, entries, checks } = snapshot
+  return {
+    ...snapshot,
+    entries: encodeSearchCatalog({ generatedAt, sources: [], entries }).entries,
+    checks: encodeSearchChecks(checks),
   }
 }
 
 /** JSON for a script element, without the symbols that the site's HTML excludes. */
 export function serializeInitialSnapshot(snapshot: InitialSnapshot): string {
-  return JSON.stringify(snapshot).replace(
+  return JSON.stringify(encodeInitialSnapshot(snapshot)).replace(
     /[<\u2028\u2029\u00b7\u30fb\u2014]/g,
     (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
   )
@@ -63,7 +75,7 @@ export function serializeInitialSnapshot(snapshot: InitialSnapshot): string {
 
 function parseInitialSnapshot(value: unknown): InitialSnapshot {
   const input = parseRecord(value, "initial snapshot")
-  const { generatedAt, entries } = parseCatalogPayload({
+  const { generatedAt, entries } = parseSearchCatalogPayload({
     generatedAt: input.generatedAt,
     sources: [],
     entries: input.entries,
@@ -83,7 +95,7 @@ function parseInitialSnapshot(value: unknown): InitialSnapshot {
     sourceOptions: parseArray(input.sourceOptions, "source options", parseSource),
     licenseOptions: parseArray(input.licenseOptions, "license options", parseString),
     entries,
-    checks: parseChecksPayload(input.checks),
+    checks: parseSearchChecksPayload(input.checks),
   }
 }
 

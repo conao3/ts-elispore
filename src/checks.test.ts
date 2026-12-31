@@ -2,8 +2,7 @@ import { describe, expect, it } from "vite-plus/test"
 import { githubOnlyRepositories } from "../scripts/checks.ts"
 import type { Entry } from "./catalog.ts"
 import { checkScore, checksSchema, entryChecks, type PackageCheck } from "./checks.ts"
-import { parseQuery } from "./query.ts"
-import { matchingPackage } from "./snippet.ts"
+import { matchingPackage, parseQuery } from "./query.ts"
 
 function entry(name: string, sources?: Entry["sources"]): Entry {
   return {

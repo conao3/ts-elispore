@@ -29,9 +29,11 @@ requests of 50 repositories. The workflow does so every Monday and on manual dis
 
 The development server and production build combine those snapshots with the verified Lisp
 directories of the recipes in `examples/melpa/`. The build writes the combined
-catalog to `dist/catalog.json` for external readers, and the fields that the search page uses to
-`dist/catalog-search.json`, without changing the discovery snapshot. The merge needs no network or
-GitHub credentials and can also be run directly:
+catalog to `dist/catalog.json` for external readers, without changing the discovery snapshot. The
+search page reads `dist/assets/catalog-search-<hash>.json` and `dist/assets/checks-search-<hash>.json`,
+compact forms of the catalog and of `public/checks.json` that are named after the first eight hex
+digits of their SHA-256 and cached as immutable. Their formats are internal to the site and can
+change with any build. The merge needs no network or GitHub credentials and can also be run directly:
 
 ```sh
 nix develop --command node scripts/catalog-import.ts /path/to/catalog.json

@@ -1,34 +1,8 @@
 import type { Entry } from "./catalog-types"
-import { packageNames, type Filter } from "./query"
+import { matchingPackage, type Filter } from "./query"
 
 export type SnippetFormat = "leaf" | "use-package"
 export type SnippetMethod = "vc" | "archive"
-
-export function matchingPackage(entry: Entry, filters: Filter[]): string {
-  const names = packageNames(entry)
-  const exactName = names.find((name) =>
-    filters.some(({ key, value }) => key === "package" && value === name.toLowerCase()),
-  )
-  if (exactName) return exactName
-  const terms = [
-    ...new Set(filters.flatMap(({ key, value }) => (key === null && value ? [value] : []))),
-  ]
-  const ranked = names
-    .map((name) => {
-      const normalized = name.toLowerCase()
-      return {
-        name,
-        matched: terms.filter((term) => normalized.includes(term)).length,
-        exact: terms.includes(normalized),
-      }
-    })
-    .filter(({ matched }) => matched > 0)
-  ranked.sort(
-    (a, b) =>
-      b.matched - a.matched || Number(b.exact) - Number(a.exact) || a.name.length - b.name.length,
-  )
-  return ranked[0]?.name ?? names[0] ?? ""
-}
 
 export function installationSnippet(
   entry: Entry,
@@ -85,4 +59,21 @@ export function installationExample(
     if (recipe.lispDir) options.push(`:lisp-dir ${JSON.stringify(recipe.lispDir)}`)
   }
   return { code: `(${format} ${packageSymbol(name)}\n  :vc (${options.join(" ")}))`, hasArchive }
+}
+
+export function tokenizeSnippet(code: string) {
+  return (
+    code.match(/"(?:\\.|[^"\\])*"|:[\w-]+|\b(?:leaf|use-package)\b|[()]|[^"():]+|./g) ?? []
+  ).map((text) => ({
+    text,
+    kind: text.startsWith('"')
+      ? "string"
+      : text.startsWith(":")
+        ? "keyword"
+        : text === "leaf" || text === "use-package"
+          ? "form"
+          : text === "(" || text === ")"
+            ? "paren"
+            : "plain",
+  }))
 }
