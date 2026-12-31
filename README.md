@@ -33,20 +33,20 @@ source:melpa license:gpl-3.0 pushed:>2025-01-01 leaf
 
 `elispore` merges package metadata across four registries so you can check name availability, maintainers, licenses, and recent activity in one query:
 
-| Qualifier  | Purpose                                                                | Example              |
-| ---------- | ---------------------------------------------------------------------- | -------------------- |
-| `source:`  | Filter by package archive or host (`melpa`, `gnu`, `nongnu`, `github`) | `source:melpa`       |
-| `user:`    | Filter by author or repository owner                                   | `user:conao3`        |
-| `topic:`   | Match GitHub topics and package keywords                               | `topic:org-mode`     |
-| `license:` | Filter by SPDX license identifier                                      | `license:gpl-3.0`    |
-| `pushed:`  | Filter by last push date                                               | `pushed:>2025-01-01` |
+| Qualifier  | Purpose                                                                          | Example              |
+| ---------- | -------------------------------------------------------------------------------- | -------------------- |
+| `source:`  | Filter by package archive or host (`melpa`, `gnu-elpa`, `nongnu-elpa`, `github`) | `source:melpa`       |
+| `user:`    | Filter by author or repository owner                                             | `user:conao3`        |
+| `topic:`   | Match GitHub topics and package keywords                                         | `topic:org-mode`     |
+| `license:` | Filter by SPDX license identifier                                                | `license:gpl-3.0`    |
+| `pushed:`  | Filter by last push date                                                         | `pushed:>2025-01-01` |
 
 ### Rust checker and Lean 4 policy
 
 The standalone checker in `checker/` (`elispore-check`) validates Emacs Lisp packages against rules drawn from:
 
 - MELPA recipe and packaging requirements
-- Emacs Lisp manual conventions (headers, prefixes, footers, autoloads)
+- Emacs Lisp manual conventions (headers, prefixes, footers)
 - `melpazoid` lint checks
 
 Rule evaluation logic is grounded in the Lean 4 policy model at `checker/lean/ElisporePolicy.lean`, producing structured JSON reports (`--output /tmp/checks.json`) suitable for CI pipelines and catalog badges.

@@ -233,8 +233,25 @@ test("reads a pasted GitHub repository URL as repo: and rejects other unknown ke
     expect(parseQuery(url)).toEqual([{ raw: url, key: "repo", value: "example/editor-tools" }])
   expect(searchEntries([entry], "https://github.com/example/editor-tools", "name")).toEqual([entry])
   expect(() => parseQuery("foo:bar")).toThrow("Unsupported filter: foo")
-  expect(() => parseQuery("https://github.com/example")).toThrow("Unsupported filter: https")
-  expect(() => parseQuery("https://example.com/a/b")).toThrow("Unsupported filter: https")
+})
+
+test("reads other web addresses as search text", () => {
+  for (const url of [
+    "https://gitlab.com/foo/bar",
+    "https://codeberg.org/foo/bar",
+    "HTTP://example.com/a?b=c:d",
+    "https://github.com/example",
+  ])
+    expect(parseQuery(url)).toEqual([{ raw: url, key: null, value: url.toLowerCase() }])
+  expect(parseQuery("https://gitlab.com/foo/bar topic:org-mode")).toMatchObject([
+    { key: null },
+    { key: "topic", value: "org-mode" },
+  ])
+  const described = { ...entry, description: "Moved to https://codeberg.org/foo/bar" }
+  expect(searchEntries([entry, described], "https://codeberg.org/foo/bar", "name")).toEqual([
+    described,
+  ])
+  expect(() => parseQuery("https:foo")).toThrow("Unsupported filter: https")
 })
 
 test("prefers the main library name of a GitHub-only repository over its repository name", () => {

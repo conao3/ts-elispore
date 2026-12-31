@@ -3,7 +3,7 @@ import { expect, test } from "vite-plus/test"
 import { publishedCatalog } from "../scripts/catalog-import"
 import { catalogSchema, type Entry } from "./catalog"
 import { parseQuery, searchEntries } from "./query"
-import { installationSnippet } from "./snippet"
+import { installationExample } from "./snippet"
 
 const sampleEntry: Entry = {
   id: 1,
@@ -72,7 +72,7 @@ test.each([
       ...(branch ? [`:branch "${branch}"`] : []),
       ...(directory ? [`:lisp-dir "${directory}"`] : []),
     ]
-    expect(installationSnippet(imported, "leaf", parseQuery(name))).toBe(
+    expect(installationExample(imported, "leaf", parseQuery(name), "vc").code).toBe(
       `(leaf ${name}\n  :vc (${options.join(" ")}))`,
     )
   },

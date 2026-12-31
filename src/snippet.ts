@@ -4,15 +4,6 @@ import { matchingPackage, type Filter } from "./query"
 export type SnippetFormat = "leaf" | "use-package"
 export type SnippetMethod = "vc" | "archive"
 
-export function installationSnippet(
-  entry: SearchEntry,
-  format: SnippetFormat = "leaf",
-  filters: Filter[] = [],
-  method: SnippetMethod = "vc",
-) {
-  return installationExample(entry, format, filters, method).code
-}
-
 function packageSymbol(name: string): string {
   return /^(?:[+-]?\d|[+-]?\.\d)/.test(name) ? `\\${name}` : name
 }

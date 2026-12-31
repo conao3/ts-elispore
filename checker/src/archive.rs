@@ -1,4 +1,5 @@
 use crate::{
+    encoding,
     policy::PackageFacts,
     scanner,
     sexp::{self, Sexp},
@@ -131,10 +132,7 @@ pub fn files(package: &Package, bytes: &[u8]) -> Result<Files> {
     let mut packaged_docs = false;
     if package.kind == "single" && scanner::included(&format!("{}.el", package.name), &package.name)
     {
-        contents.push((
-            format!("{}.el", package.name),
-            String::from_utf8_lossy(bytes).into_owned(),
-        ));
+        contents.push((format!("{}.el", package.name), encoding::decode(bytes)));
     } else if package.kind != "single" {
         let input: Box<dyn Read + '_> = if package.kind == "github" {
             Box::new(GzDecoder::new(Cursor::new(bytes)))
@@ -184,14 +182,14 @@ pub fn files(package: &Package, bytes: &[u8]) -> Result<Files> {
                     if data.len() as u64 > remaining {
                         bail!("expanded archive exceeds size limit");
                     }
-                    pkg_file = Some(String::from_utf8_lossy(&data).into_owned());
+                    pkg_file = Some(encoding::decode(&data));
                 } else if wanted && scanner::included(&path, &package.name) {
                     let mut data = Vec::new();
                     (&mut entry).take(remaining + 1).read_to_end(&mut data)?;
                     if data.len() as u64 > remaining {
                         bail!("expanded archive exceeds size limit");
                     }
-                    contents.push((path, String::from_utf8_lossy(&data).into_owned()));
+                    contents.push((path, encoding::decode(&data)));
                 }
             }
             Ok(())

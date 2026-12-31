@@ -92,13 +92,7 @@ const treeSchema = z
 export const packageTreesSchema = z.object({ root: treeSchema, lisp: treeSchema })
 const batchPackageTreesResultSchema = graphqlBatchResultSchema(packageTreesSchema)
 
-export function hasPackageFiles(value: unknown): boolean {
-  const trees = packageTreesSchema.parse(value)
-  return [trees.root, trees.lisp].some((tree) =>
-    tree?.entries?.some((entry) => entry.type === "blob" && entry.name.endsWith(".el")),
-  )
-}
-
+/** The Lisp files of a directory besides settings, generated files and tests, without `.el`. */
 function libraryFiles(tree: z.infer<typeof treeSchema>): string[] {
   return (tree?.entries ?? []).flatMap(({ name, type }) =>
     type === "blob" &&
@@ -109,6 +103,11 @@ function libraryFiles(tree: z.infer<typeof treeSchema>): string[] {
       ? [name.slice(0, -".el".length)]
       : [],
   )
+}
+
+export function hasPackageFiles(value: unknown): boolean {
+  const trees = packageTreesSchema.parse(value)
+  return [trees.root, trees.lisp].some((tree) => libraryFiles(tree).length > 0)
 }
 
 export function mainPackageName(value: unknown): string | undefined {

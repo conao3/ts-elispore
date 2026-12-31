@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test"
-import { readSearchState, writeSearchState } from "./search-state"
+import { readSearchState, visibleResults, writeSearchState } from "./search-state"
 
 test("round-trips a quoted query, sort, open rows, unrelated parameters and anchor", () => {
   const url = new URL("https://example.com/?ref=sample#results")
@@ -25,6 +25,22 @@ test("distinguishes an explicit empty query from the default and omits the defau
   const cleared = writeSearchState(url, { query: "", sort: "stars", open: [] })
   expect(readSearchState(cleared)).toEqual({ query: "", sort: "stars", open: [] })
   expect(cleared.searchParams.has("sort")).toBe(false)
+})
+
+test("shows the first results and only the open rows after them", () => {
+  const results = Array.from({ length: 100 }, (_, index) => ({ name: `Owner/p${index}` }))
+  const indexes = (limit: number, ...open: string[]) =>
+    visibleResults(results, limit, new Set(open)).map((result) => results.indexOf(result))
+  const all = [...results.keys()]
+  expect(indexes(30)).toEqual(all.slice(0, 30))
+  expect(indexes(30, "owner/p99", "owner/p40", "owner/p3", "owner/missing")).toEqual([
+    ...all.slice(0, 30),
+    40,
+    99,
+  ])
+  // The next page includes an open row once.
+  expect(indexes(60, "owner/p99", "owner/p40")).toEqual([...all.slice(0, 60), 99])
+  expect(indexes(120, "owner/p99")).toEqual(all)
 })
 
 test("keeps the initial state out of the URL and removes a redundant default query", () => {

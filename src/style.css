@@ -119,6 +119,30 @@ header {
   backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--border);
 }
+.skip-link {
+  position: absolute;
+  top: 9px;
+  left: 12px;
+  z-index: 1;
+  padding: 7px 14px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 500;
+}
+.skip-link:not(:focus) {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#main {
+  outline: none;
+  scroll-margin-top: 72px;
+}
 .header-inner {
   max-width: 1296px;
   padding: 0 28px;
@@ -314,7 +338,6 @@ aside {
   cursor: pointer;
   color: var(--muted);
 }
-.radio-mark,
 .checkbox-mark {
   width: 14px;
   height: 14px;
@@ -322,15 +345,7 @@ aside {
   border: 1px solid var(--muted);
   display: inline-grid;
   place-items: center;
-}
-.radio-mark {
-  border-radius: 50%;
-}
-.checkbox-mark {
   border-radius: 3px;
-}
-.check[data-selected] .radio-mark {
-  border: 4px solid var(--accent);
 }
 .check[data-selected] .checkbox-mark,
 .check[data-indeterminate] .checkbox-mark {

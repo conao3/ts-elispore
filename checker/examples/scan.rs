@@ -1,4 +1,4 @@
-use elispore_check::scanner;
+use elispore_check::{encoding, scanner};
 fn main() {
     for dir in std::env::args().skip(1) {
         let name = std::path::Path::new(&dir)
@@ -16,7 +16,7 @@ fn main() {
             if !file.ends_with(".el") || file.ends_with("-pkg.el") {
                 continue;
             }
-            let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+            let text = encoding::decode(&std::fs::read(&path).unwrap());
             match scanner::scan(&file, &text, &name) {
                 Ok(f) => {
                     if f.missing_sharp_quote {

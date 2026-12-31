@@ -22,6 +22,8 @@ import { dirname, join, relative } from "node:path"
 const productionUrl = "https://elispore.conao3.com/"
 const toolsOrigin = "https://s.conao3.com"
 const toolsBase = "/tools/elispore/"
+/** The ad script loads code and frames from many hosts, so this policy leaves their sources open. */
+const toolsSecurityPolicy = "base-uri 'self'; object-src 'none'; frame-ancestors 'none'"
 const tools = process.env.ELISPORE_SITE === "tools"
 const siteUrl = tools ? toolsOrigin + toolsBase : productionUrl
 const aboutUrl = new URL("about/", siteUrl).href
@@ -425,9 +427,7 @@ function toolsSite(): Plugin {
           read("_headers")
             .replaceAll(productionUrl, siteUrl)
             .replaceAll(/^\//gm, toolsBase)
-            .split("\n")
-            .filter((line) => !line.trimStart().startsWith("Content-Security-Policy:"))
-            .join("\n")
+            .replace(/^( *Content-Security-Policy:).*$/m, `$1 ${toolsSecurityPolicy}`)
             .concat(
               ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "icon.jpg"]
                 .map(

@@ -58,9 +58,3 @@ export function isSubstantial(pkg: Omit<Extracted, "version">) {
     shown.reduce((sum, text) => sum + words(text), 0) >= 40
   )
 }
-
-/** MELPA versions start with the date of the packaged commit. */
-export function versionDate(version: string): string | undefined {
-  const match = /^(20\d\d)(\d\d)(\d\d)\./.exec(version)
-  return match ? `${match[1]}-${match[2]}-${match[3]}` : undefined
-}

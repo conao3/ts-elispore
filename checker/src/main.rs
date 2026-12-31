@@ -20,6 +20,8 @@ use std::{
 };
 use tokio::sync::Semaphore;
 
+mod clock;
+
 const MAX_RETRIES: u32 = 3;
 #[cfg(not(test))]
 const RETRY_BASE_DELAY: Duration = Duration::from_millis(500);
@@ -171,11 +173,11 @@ impl Fetcher {
     }
 }
 
-/// The pause a 429 or 503 response asks for, in seconds or as an HTTP date.
+/// The pause a 429 or 503 response asks for at the Unix time `now`, in seconds or as an HTTP date.
 fn retry_after(
     status: reqwest::StatusCode,
     headers: &reqwest::header::HeaderMap,
-    now: chrono::DateTime<chrono::Utc>,
+    now: u64,
 ) -> Option<Duration> {
     if ![429, 503].contains(&status.as_u16()) {
         return None;
@@ -188,8 +190,8 @@ fn retry_after(
     if let Ok(seconds) = value.parse() {
         return Some(Duration::from_secs(seconds));
     }
-    let at = chrono::DateTime::parse_from_rfc2822(value).ok()?;
-    Some((at.to_utc() - now).to_std().unwrap_or_default())
+    let at = clock::parse_http_date(value)?;
+    Some(Duration::from_secs(at.saturating_sub(now)))
 }
 
 async fn request_with_retry<F>(
@@ -213,7 +215,7 @@ where
         };
         if is_retryable_status(response.status()) {
             let backoff = RETRY_BASE_DELAY * (1 << attempt);
-            let pause = retry_after(response.status(), response.headers(), chrono::Utc::now())
+            let pause = retry_after(response.status(), response.headers(), clock::now())
                 .map_or(backoff, |asked| asked.max(backoff));
             if attempt < MAX_RETRIES && pause <= MAX_RETRY_AFTER {
                 tokio::time::sleep(pause).await;
@@ -610,7 +612,7 @@ async fn main() -> Result<()> {
     }
     let report = Report {
         version: RULE_SET_VERSION,
-        generated_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        generated_at: clock::rfc3339(clock::now()),
         rules,
         results,
     };
@@ -666,7 +668,7 @@ mod tests {
 
     #[test]
     fn retry_after_reads_seconds_and_dates_on_throttling_responses() {
-        let now = "2026-01-01T00:00:00Z".parse().unwrap();
+        let now = 1_767_225_600; // 2026-01-01T00:00:00Z
         let pause = |status: u16, value: &str| {
             let mut headers = reqwest::header::HeaderMap::new();
             headers.insert(reqwest::header::RETRY_AFTER, value.parse().unwrap());

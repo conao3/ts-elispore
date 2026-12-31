@@ -795,20 +795,6 @@
       "ownerType": "User"
     },
     {
-      "id": 241131387,
-      "name": "amake/orgro",
-      "description": "An Org Mode app for iOS and Android",
-      "url": "https://github.com/amake/orgro",
-      "stars": 752,
-      "updated": "2026-12-20T23:56:35Z",
-      "archived": false,
-      "fork": false,
-      "topics": ["android", "editor", "emacs", "flutter", "ios", "org-mode", "viewer"],
-      "license": "GPL-3.0",
-      "language": "Dart",
-      "ownerType": "User"
-    },
-    {
       "id": 83225368,
       "name": "an-sh/flow-minor-mode",
       "description": "Emacs minor mode for editing flowtype files.",
@@ -1277,20 +1263,6 @@
       "language": "Emacs Lisp",
       "ownerType": "User",
       "packageName": "earl"
-    },
-    {
-      "id": 427056052,
-      "name": "babariviere/guix-emacs",
-      "description": "[UNMAINTAINED] https://github.com/garrgravarr/guix-emacs",
-      "url": "https://github.com/babariviere/guix-emacs",
-      "stars": 28,
-      "updated": "2024-11-20T20:03:03Z",
-      "archived": true,
-      "fork": false,
-      "topics": ["emacs", "guix", "guix-channel", "melpa"],
-      "license": "GPL-3.0",
-      "language": "Scheme",
-      "ownerType": "User"
     },
     {
       "id": 5241818,
@@ -2019,20 +1991,6 @@
       "language": "Emacs Lisp",
       "ownerType": "User",
       "packageName": "latex-unicode-math-mode"
-    },
-    {
-      "id": 1317905294,
-      "name": "chungy/86box-guix",
-      "description": "Unofficial Guix channel for 86Box",
-      "url": "https://github.com/chungy/86box-guix",
-      "stars": 0,
-      "updated": "2026-12-31T11:00:35Z",
-      "archived": false,
-      "fork": false,
-      "topics": [],
-      "license": null,
-      "language": "Emacs Lisp",
-      "ownerType": "User"
     },
     {
       "id": 4118920,
@@ -4675,20 +4633,6 @@
       "language": "Emacs Lisp",
       "ownerType": "Organization",
       "packageName": "eaf-vue-demo"
-    },
-    {
-      "id": 490791249,
-      "name": "emacs-eask/packaging",
-      "description": "Packaging for Eask CLI",
-      "url": "https://github.com/emacs-eask/packaging",
-      "stars": 10,
-      "updated": "2026-12-31T05:59:09Z",
-      "archived": false,
-      "fork": false,
-      "topics": ["eask", "packaging", "publish"],
-      "license": "GPL-3.0",
-      "language": "Emacs Lisp",
-      "ownerType": "Organization"
     },
     {
       "id": 12336538,
@@ -7808,20 +7752,6 @@
       "packageName": "doom-monarized-theme"
     },
     {
-      "id": 482520951,
-      "name": "jiacai2050/oh-my-github",
-      "description": "Oh My GitHub is a delightful, open source tool for managing your GitHub repositories",
-      "url": "https://github.com/jiacai2050/oh-my-github",
-      "stars": 179,
-      "updated": "2026-11-15T14:22:07Z",
-      "archived": false,
-      "fork": false,
-      "topics": ["c", "emacs", "emacs-package", "github", "github-stars", "gnu99"],
-      "license": "GPL-3.0",
-      "language": "Zig",
-      "ownerType": "User"
-    },
-    {
       "id": 629245129,
       "name": "jimeh/yank-indent",
       "description": "Emacs minor-mode that ensures pasted (yanked) text has the correct indentation level.",
@@ -10315,20 +10245,6 @@
       "ownerType": "User"
     },
     {
-      "id": 2517120,
-      "name": "melpa/melpa",
-      "description": "Recipes and build machinery for the biggest Emacs package repo",
-      "url": "https://github.com/melpa/melpa",
-      "stars": 2997,
-      "updated": "2026-12-30T14:49:57Z",
-      "archived": false,
-      "fork": false,
-      "topics": [],
-      "license": "GPL-3.0",
-      "language": "Emacs Lisp",
-      "ownerType": "Organization"
-    },
-    {
       "id": 252996884,
       "name": "meow-edit/meow",
       "description": "Yet another modal editing on Emacs / 猫态编辑",
@@ -12332,20 +12248,6 @@
       "ownerType": "Organization"
     },
     {
-      "id": 64223503,
-      "name": "radian-software/radian",
-      "description": "🍉 Dotfiles that marry elegance and practicality.",
-      "url": "https://github.com/radian-software/radian",
-      "stars": 521,
-      "updated": "2026-12-09T20:29:18Z",
-      "archived": false,
-      "fork": false,
-      "topics": ["emacs", "git", "iterm2", "leiningen", "macos", "tmux", "zsh"],
-      "license": "MIT",
-      "language": "Emacs Lisp",
-      "ownerType": "Organization"
-    },
-    {
       "id": 226758122,
       "name": "radian-software/selectrum",
       "description": "🔔 Better solution for incremental narrowing in Emacs.",
@@ -12724,29 +12626,6 @@
       "license": "GPL-3.0",
       "language": "Emacs Lisp",
       "ownerType": "User"
-    },
-    {
-      "id": 1418852312,
-      "name": "romacs-org/romacs",
-      "description": "The Everything Program. Agent Native, Emacs Lisp and Smalltalk-like.",
-      "url": "https://github.com/romacs-org/romacs",
-      "stars": 284,
-      "updated": "2026-12-31T14:34:10Z",
-      "archived": false,
-      "fork": false,
-      "topics": [
-        "ai-agents",
-        "emacs-lisp",
-        "lisp-machine",
-        "mcp",
-        "rust",
-        "wayland",
-        "wgpu",
-        "x11"
-      ],
-      "license": "GPL-3.0",
-      "language": "Emacs Lisp",
-      "ownerType": "Organization"
     },
     {
       "id": 6206079,

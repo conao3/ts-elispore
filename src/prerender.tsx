@@ -17,7 +17,7 @@ import {
   serializeInitialSnapshot,
   type InitialSnapshot,
 } from "./initial-snapshot"
-import { catalogPackages, versionDate, type PackageDetails } from "./package-details"
+import { catalogPackages, type PackageDetails } from "./package-details"
 import {
   packageDescription,
   PackageIndex,
@@ -119,11 +119,8 @@ function breadcrumb(items: [string, string][]) {
   }
 }
 
-function sitemap(urls: { url: string; date?: string }[]): string {
-  const items = urls.map(
-    ({ url, date }) =>
-      `  <url>\n    <loc>${url}</loc>\n${date ? `    <lastmod>${date}</lastmod>\n` : ""}  </url>`,
-  )
+export function sitemap(urls: string[]): string {
+  const items = urls.map((url) => `  <url>\n    <loc>${url}</loc>\n  </url>`)
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${items.join("\n")}\n</urlset>\n`
 }
 
@@ -341,18 +338,10 @@ export function renderSite(input: SiteInput): Map<string, string> {
       .map((name) => `  <sitemap>\n    <loc>${home}${name}</loc>\n  </sitemap>`)
       .join("\n")}\n</sitemapindex>\n`,
   )
-  files.set(
-    "sitemap-core.xml",
-    sitemap([home, `${home}about/`, `${home}packages/`].map((url) => ({ url }))),
-  )
+  files.set("sitemap-core.xml", sitemap([home, `${home}about/`, `${home}packages/`]))
   files.set(
     "sitemap-packages-1.xml",
-    sitemap(
-      pages.map(({ details }) => ({
-        url: input.origin + packagePath(details.name),
-        date: versionDate(details.version),
-      })),
-    ),
+    sitemap(pages.map(({ details }) => input.origin + packagePath(details.name))),
   )
   return files
 }

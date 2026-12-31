@@ -22,6 +22,17 @@ function uniqueOpenNames(values: readonly string[]): string[] {
   return open
 }
 
+/** The first `limit` results, and the open rows among the others in the order of the results. */
+export function visibleResults<T extends { name: string }>(
+  results: readonly T[],
+  limit: number,
+  openNames: ReadonlySet<string>,
+): T[] {
+  return results.filter(
+    ({ name }, index) => index < limit || (openNames.size > 0 && openNames.has(name.toLowerCase())),
+  )
+}
+
 export function readSearchState(url: URL): SearchState {
   const sort = url.searchParams.get("sort")
   return {

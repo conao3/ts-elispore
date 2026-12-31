@@ -13,8 +13,6 @@ workflows:
         - 'nix-community/cache-nix-action@v7.0.2'
     '.github/workflows/deploy.yml':
         - 'actions/checkout@v7.0.1'
-        - 'cachix/install-nix-action@v32.1.1'
-        - 'nix-community/cache-nix-action@v7.0.2'
     '.github/workflows/refresh-metadata.yml':
         - 'actions/checkout@v7.0.1'
         - 'cachix/install-nix-action@v32.1.1'

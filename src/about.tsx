@@ -17,7 +17,7 @@ export function About({
       document.getElementById(window.location.hash.slice(1))?.scrollIntoView()
   }, [checks])
   return (
-    <main className="about-page">
+    <main id="main" tabIndex={-1} className="about-page">
       <Link href={base} className="back-link">
         ← Search packages
       </Link>

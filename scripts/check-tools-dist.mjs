@@ -69,6 +69,11 @@ for (const file of pages) {
       .map(encodeURIComponent)
       .join("/")
   one(html, /<h1[^>]*>([\s\S]*?)<\/h1>/g, file)
+  const [, firstLink = ""] = /<body>[\s\S]*?<a ([^>]*)>/.exec(html) ?? []
+  assert.match(firstLink, /class="skip-link"/, `${file} starts with the skip link`)
+  const skipTarget = one(html, /<a [^>]*class="skip-link"[^>]*href="#([^"]*)"/g, file)
+  assert.equal(skipTarget, file === "index.html" ? "query" : "main", file)
+  one(html, new RegExp(`\\s(id="${skipTarget}")`, "g"), file)
   assert.equal(one(html, /<link rel="canonical" href="([^"]*)"/g, file), url)
   assert.equal(one(html, /<meta property="og:url" content="([^"]*)"/g, file), url)
   assertFile(
@@ -168,15 +173,39 @@ for (const [property, content] of Object.entries({
   )
 }
 
+const packageIndex = read("packages/index.html")
+const letterLinks = [...packageIndex.matchAll(/<a href="#(letter-[^"]*)">([^<]*)<\/a>/g)]
+const letterHeadings = [...packageIndex.matchAll(/<h2 id="(letter-[^"]*)">([^<]*)<\/h2>/g)]
+assert.ok(letterLinks.length > 20, "packages/index.html has a link for each letter")
+assert.deepEqual(
+  letterLinks.map(([, id, letter]) => [id, letter]),
+  letterHeadings.map(([, id, letter]) => [id, letter]),
+  "the letter links of packages/index.html match its headings",
+)
+
 const locations = (file) =>
   [...read(file).matchAll(/<loc>([^<]*)<\/loc>/g)].map((match) => match[1])
 const parts = locations("sitemap.xml")
 const listed = parts.flatMap((part) => locations(part.slice((origin + base).length)))
 assert.equal(new Set(listed).size, listed.length)
 assert.deepEqual(new Set(listed), new Set(seen.canonical.keys()))
+for (const file of ["sitemap.xml", ...parts.map((part) => part.slice((origin + base).length))])
+  assert.ok(!read(file).includes("<lastmod>"), `${file} has no modification dates`)
 assert.ok(!existsSync(join(dist, "robots.txt")))
 const headers = read("_headers")
-assert.ok(!/Content-Security-Policy/i.test(headers), "_headers has no Content-Security-Policy")
+assert.deepEqual(
+  headers.match(/.*\n(?: .*\n)*? *Content-Security-Policy:.*/g)?.map((rule) => {
+    const lines = rule.split("\n")
+    return [lines[0], lines.at(-1).trim()]
+  }),
+  [
+    [
+      `${base}*`,
+      "Content-Security-Policy: base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
+    ],
+  ],
+  "_headers has one Content-Security-Policy, which allows the ads",
+)
 const rules = headers.split("\n").filter((line) => /^\S/.test(line))
 assert.ok(rules.length > 0 && rules.every((rule) => rule.startsWith(base)))
 assert.ok(names.length < 20_000, "Workers Static Assets accepts 20,000 files on the free plan")

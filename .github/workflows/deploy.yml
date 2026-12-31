@@ -1,11 +1,6 @@
 name: Deploy
 on:
   workflow_dispatch:
-  workflow_call:
-    inputs:
-      ref:
-        type: string
-        required: true
 permissions:
   contents: write
 concurrency:
@@ -18,15 +13,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ inputs.ref || github.ref }}
           fetch-depth: 0
-      - uses: cachix/install-nix-action@v32.1.1
-      - uses: nix-community/cache-nix-action@v7.0.2
-        with:
-          primary-key: nix-deploy-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-
-      - run: nix develop --command pnpm install --frozen-lockfile
-      - run: nix develop --command pnpm exec vp run check
-      - run: nix develop --command pnpm run build
+      - name: Check the redirect Worker files
+        run: test -s redirect/wrangler.jsonc && test -s redirect/public/_redirects
       - name: Push to deploy branch
         run: git push origin HEAD:refs/heads/deploy

@@ -164,6 +164,7 @@ function Install({ details, entry }: PackagePageData) {
   return (
     <section>
       <h2>Install {name}</h2>
+      <p className="sr-only" role="status" aria-live="polite" data-copy-status />
       {examples.map(({ format, code }) => (
         <Fragment key={format}>
           <h3>From Git with {format}</h3>
@@ -283,7 +284,9 @@ function Shell({ breadcrumb, children }: { breadcrumb: ReactNode; children: Reac
       <Header packageCount={0} refreshedDate="" page="packages" />
       <div className="package-page">
         {breadcrumb}
-        <main>{children}</main>
+        <main id="main" tabIndex={-1}>
+          {children}
+        </main>
       </div>
       <AdSlot pushInline />
       <Footer />
@@ -383,11 +386,14 @@ export function PackagePage(data: PackagePageData) {
   )
 }
 
+/** The ID of the heading of an initial letter, or of `#` for the other names. */
+const letterId = (letter: string) => `letter-${letter === "#" ? "other" : letter.toLowerCase()}`
+
 export function PackageIndex({ pages }: { pages: PackagePageData[] }) {
   const groups = new Map<string, PackagePageData[]>()
   for (const page of pages) {
     const initial = page.details.name.charAt(0).toUpperCase()
-    const letter = /[A-Z]/.test(initial) ? initial : "0-9"
+    const letter = /[A-Z]/.test(initial) ? initial : "#"
     groups.set(letter, [...(groups.get(letter) ?? []), page])
   }
   return (
@@ -398,9 +404,18 @@ export function PackageIndex({ pages }: { pages: PackagePageData[] }) {
         ELPA. Each page has setup code, commands, user options, and package check results. To find
         other packages, use the <a href={base}>package search</a>.
       </p>
+      <nav className="letter-nav" aria-label="Packages by first letter">
+        <ul>
+          {[...groups.keys()].map((letter) => (
+            <li key={letter}>
+              <a href={`#${letterId(letter)}`}>{letter}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
       {[...groups].map(([letter, group]) => (
         <section key={letter}>
-          <h2>{letter}</h2>
+          <h2 id={letterId(letter)}>{letter}</h2>
           <ul className="package-list">
             {group.map((page) => (
               <li key={page.details.name}>

@@ -1,6 +1,7 @@
 pub mod archive;
 pub mod details;
 pub mod emacs_regex;
+pub mod encoding;
 pub mod melpazoid;
 pub mod scanner;
 pub mod sexp;

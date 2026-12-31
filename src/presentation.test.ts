@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test"
-import { oneYearAgoDate, relativeTime } from "./presentation"
+import { oneYearAgoDate, packageCount, relativeTime } from "./presentation"
 import { tokenizeSnippet } from "./snippet"
 
 test("formats relative dates at day, month and year boundaries", () => {
@@ -8,6 +8,15 @@ test("formats relative dates at day, month and year boundaries", () => {
   expect(relativeTime("2026-11-18", now)).toBe("3d ago")
   expect(relativeTime("2026-06-21", now)).toBe("5mo ago")
   expect(relativeTime("2024-11-21", now)).toBe("2y ago")
+})
+
+test("counts packages in the singular and plural", () => {
+  expect([0, 1, 2, 1234].map(packageCount)).toEqual([
+    "0 packages",
+    "1 package",
+    "2 packages",
+    "1,234 packages",
+  ])
 })
 
 test("computes one-year-ago UTC date across leap years and year boundaries", () => {

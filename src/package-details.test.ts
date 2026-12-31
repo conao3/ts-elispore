@@ -9,7 +9,7 @@ import {
   readPackageDetails,
 } from "../scripts/package-details"
 import { catalogSchema, type Entry } from "./catalog"
-import { catalogPackages, isPopular, isSubstantial, versionDate } from "./package-details"
+import { catalogPackages, isPopular, isSubstantial } from "./package-details"
 import { relatedPosts } from "./related-posts"
 
 const root = fileURLToPath(new URL("..", import.meta.url))
@@ -122,11 +122,6 @@ test("keeps a published page below the thresholds and without a readable source"
     ["short", "2"],
     ["unreadable", "1"],
   ])
-})
-
-test("reads the date of MELPA versions only", () => {
-  expect(versionDate("20261126.1927")).toBe("2026-11-26")
-  expect(versionDate("2.15")).toBeUndefined()
 })
 
 test("links articles by an explicit list", () => {

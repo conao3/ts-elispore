@@ -13,7 +13,7 @@ are files in `src/`.
 | Sidebar selection | Derived from the query                                                                                                                        | The query changes                                                  |
 | Open rows         | Repeated `open=`, `src/search-state.ts`                                                                                                       | A row is toggled, Back                                             |
 | Snippet format    | Memory                                                                                                                                        | leaf or use-package is chosen                                      |
-| Result limit      | Memory, 30 at first                                                                                                                           | Show more; resets when the query or sort changes                   |
+| Result limit      | Memory, 30 at first; open rows after the limit also stay visible, `visibleResults` in `src/search-state.ts`                                   | Show more; resets when the query or sort changes                   |
 | Catalog           | `data-elispore="catalog-search"` preload URL, search page only                                                                                | Page load, retry after an error                                    |
 | Checks            | `data-elispore="checks-search"` preload URL on the search page; built into the `/about/` of the tools site, `/checks.json` on the default one | Page load, retry after an error                                    |
 | Checked versions  | `elispore-checks-versions` meta URL, `src/check-versions.ts`                                                                                  | Pointing at a row, focusing it or opening it; again after an error |
@@ -30,6 +30,8 @@ The URL has neither `q` nor `sort` in the initial state (`archived:false fork:fa
 | Loading             | Catalog arrives                                | Results for the query in the URL                                                       |
 | Loading             | Catalog fails                                  | Error with a retry button                                                              |
 | Results             | Query cannot be parsed                         | Error message for the query; a filter control returns the focus to it                  |
+| Results             | Show more                                      | 30 more results, with each open row in its place once                                  |
+| Package page        | Copy                                           | `Copied` and a status for screen readers for two seconds                               |
 | Results             | Clear all filters                              | `?q=` and every package                                                                |
 | Row closed          | Toggle                                         | Row open in place, with the other rows unchanged; its details are in a preloaded chunk |
 | Checks loading      | Checks arrive                                  | Scores in the rows, without moving them                                                |
@@ -45,10 +47,12 @@ The URL has neither `q` nor `sort` in the initial state (`archived:false fork:fa
 | Feature                                                                   | Test                                                                                         |
 | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | Clean initial URL, cleared filters, shared query and sort, Back           | `browser`, `search-state.test.ts`                                                            |
-| Qualifiers, ranges, pasted GitHub URLs                                    | `query.test.ts`; pasted URL also in `browser`                                                |
+| Qualifiers, ranges, pasted GitHub URLs, other URLs as text                | `query.test.ts`; pasted URLs also in `browser`                                               |
 | License, source and topic filters by pointer and keyboard                 | `browser`, `categories.test.ts`, `topics.test.ts`                                            |
 | Prefix check across the catalog                                           | `browser`, `query.test.ts`                                                                   |
 | Row geometry, several open rows, chevron                                  | `browser`                                                                                    |
+| Open rows after the result limit, Show more                               | `browser`, `search-state.test.ts`                                                            |
+| Skip link as the first Tab stop of every page                             | `browser`, `scripts/check-tools-dist.mjs`                                                    |
 | Repository name copy, owner filter, avatars                               | `browser`                                                                                    |
 | Installation examples, copy, disabled copy                                | `browser`, `query.test.ts`, `package-archives.test.ts`                                       |
 | Check scores, delayed and invalid checks                                  | `browser`, `checks.test.ts`, `package-checks.test.tsx`                                       |
@@ -63,6 +67,11 @@ The URL has neither `q` nor `sort` in the initial state (`archived:false fork:fa
 | Text, focus and selection of the prerendered search input                 | `browser`, `query-input.test.ts`                                                             |
 | Static `/about/` of the tools site                                        | `catalog.test.ts`, `scripts/check-tools-dist.mjs`                                            |
 | Prerendered default results of the tools site                             | `browser`, `initial-snapshot.test.ts`, `scripts/check-tools-dist.mjs`                        |
+| Copy buttons of the package pages, with a status and reset                | `browser`                                                                                    |
+| Letter links of `/packages/`                                              | `browser`, `package-page.test.ts`, `scripts/check-tools-dist.mjs`                            |
+| Sitemaps without modification dates                                       | `package-page.test.ts`, `scripts/check-tools-dist.mjs`                                       |
+| Content-Security-Policy of the tools site                                 | `browser`, `scripts/check-tools-dist.mjs`                                                    |
+| Number of packages on the button of the mobile filters                    | `browser`, `presentation.test.ts`                                                            |
 | Mobile filter dialog, 390px layout, light and dark themes                 | `browser`                                                                                    |
 | Header on one row at 375px, 360px and 320px on every kind of page         | `browser`                                                                                    |
 | Catalog merge and snapshot refresh                                        | `catalog-import.test.ts`, `catalog-refresh.test.ts`, `github-metadata.test.ts`               |
@@ -74,3 +83,4 @@ The URL has neither `q` nor `sort` in the initial state (`archived:false fork:fa
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------ |
 | Archive requirements, dependency paths and downstream impact by Emacs version | `scripts/package-archives.ts`, `scripts/explain-installability.ts` | `package-archives.test.ts`, `explain-installability.test.ts` |
 | Catalog source keys, elsmith batch checks and per-package SARIF summaries     | `checks.ts`, `scripts/scan-elsmith.ts`                             | `checks.test.ts`, `scan-elsmith.test.ts`                     |
+| Source files in UTF-8, ISO-2022, EUC, Shift_JIS and Latin encodings           | `checker/src/encoding.rs`                                          | unit tests there, `checker/tests/checker.rs`                 |

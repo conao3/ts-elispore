@@ -1,6 +1,7 @@
 import type { ReactNode, Ref } from "react"
 import { X } from "lucide-react"
 import { Button, Dialog, Heading, Modal, ModalOverlay } from "react-aria-components"
+import { packageCount } from "../presentation"
 
 /** The filters of narrow screens. The surrounding `DialogTrigger` opens and closes them. */
 export function MobileFilterSheet({
@@ -61,9 +62,7 @@ export function MobileFilterSheet({
                     if (error) onEditQuery()
                   }}
                 >
-                  {error
-                    ? "Edit search query"
-                    : `Show ${resultCount.toLocaleString("en")} packages`}
+                  {error ? "Edit search query" : `Show ${packageCount(resultCount)}`}
                 </Button>
               </div>
             </>

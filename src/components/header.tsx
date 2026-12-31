@@ -2,6 +2,29 @@ import { Link } from "react-aria-components"
 import { Github } from "../footer"
 import { base, hasPackagePages } from "../site"
 
+/** Let keyboard users pass the header and the filters. The search page keeps its URL. */
+function SkipLink({ page }: { page: "search" | "about" | "packages" }) {
+  if (page !== "search")
+    return (
+      <Link className="skip-link" href="#main">
+        Skip to content
+      </Link>
+    )
+  return (
+    <Link
+      className="skip-link"
+      href="#query"
+      // `onClick` of a React Aria link cannot prevent the navigation that the Enter key starts.
+      onClickCapture={(event) => {
+        event.preventDefault()
+        document.getElementById("query")?.focus()
+      }}
+    >
+      Skip to search
+    </Link>
+  )
+}
+
 export function Header({
   packageCount,
   refreshedDate,
@@ -13,6 +36,7 @@ export function Header({
 }) {
   return (
     <header>
+      <SkipLink page={page} />
       <div className="header-inner">
         <div className="brand-group">
           <Link className="brand" href={base} aria-label="Elispore home">

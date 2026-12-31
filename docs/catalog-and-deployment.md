@@ -12,7 +12,7 @@ Catalog schema, build pipeline, and deployment instructions. See [README.md](../
 - up to 100 repositories each tagged `emacs-packages`, `emacs-theme`, `emacs-mode`, `org-mode` or `melpa`
 - every conao3 repository tagged `emacs-package`, regardless of stars
 
-Search uses 100 results per page and excludes forks. IDs are deduplicated; batched GraphQL tree checks require an `.el` file at the root or directly inside `lisp/`. Exclusions remove flagged forks, `mirror`/`style-guide`/`styleguide` topics, common configuration distributions, `awesome-*` lists and repositories named `emacs` or `remacs`. When a repository holds a single library besides generated and test files, the catalog keeps its name as `packageName`, and installation examples use it instead of the repository name if no archive publishes the package. This is a bounded discovery heuristic, not an installation guarantee; upstream documentation determines compatibility.
+Search uses 100 results per page and excludes forks. IDs are deduplicated; batched GraphQL tree checks require a library at the root or directly inside `lisp/`: an `.el` file whose name does not start with a dot (`.dir-locals.el`) or end in `-pkg.el`, `-autoloads.el`, `-test.el` or `-tests.el`, and is not `test.el` or `tests.el`. Exclusions remove flagged forks, `mirror`/`style-guide`/`styleguide` topics, common configuration distributions, `awesome-*` lists and repositories named `emacs` or `remacs`. When a repository holds a single library, the catalog keeps its name as `packageName`, and installation examples use it instead of the repository name if no archive publishes the package. This is a bounded discovery heuristic, not an installation guarantee; upstream documentation determines compatibility.
 
 The `Refresh metadata` workflow refreshes discovery and the three official archives daily, validates
 and builds both sites, and commits the snapshots to `master`. When it pushes a commit, the same run
@@ -137,7 +137,7 @@ package or zero successful scans sets exit status 1. Findings alone exit 0.
 
 ## Deployment
 
-The tools site at `https://s.conao3.com/tools/elispore/` is served by Cloudflare Worker `elispore-tools` in `wrangler.tools.jsonc`. `pnpm run build:tools` builds it into `dist-tools/`: the same search plus a static page for each package that is both widely used and documented in its source.
+The tools site at `https://s.conao3.com/tools/elispore/` is served by Cloudflare Worker `elispore-tools` in `wrangler.tools.jsonc`. `pnpm run build:tools` builds it into `dist-tools/`: the same search plus a static page for each package that is both widely used and documented in its source. Its `_headers` file sends `Content-Security-Policy: base-uri 'self'; object-src 'none'; frame-ancestors 'none'`, which leaves the sources of scripts and frames open for AdSense and Cloudflare Insights. The sitemaps list addresses without `lastmod`.
 
 The `Deploy tools site` workflow (`.github/workflows/deploy-tools.yml`) runs in the GitHub environment `production`, which allows only `master`. It checks, builds and pushes the target commit to the `deploy-tools` branch; Cloudflare Workers Builds watches it with root directory `/`, build command `pnpm run build:tools` and deploy command `npx wrangler deploy -c wrangler.tools.jsonc` without storing Cloudflare API tokens in GitHub Secrets. The `Refresh metadata` workflow calls it after each run that commits refreshed data; to deploy other changes on `master`, start it manually:
 
@@ -147,7 +147,7 @@ gh workflow run deploy-tools.yml -R conao3/ts-elispore --ref master
 
 `nix develop --command pnpm run details` refreshes the package texts in `examples/package-details.jsonl.gz`. It downloads about 1,300 packages without credentials, reads them with the Rust checker of the Nix shell and takes about a minute. The `Refresh metadata` workflow runs it every Monday and on manual dispatch with `checks: update`/`all`, and commits the file with the other snapshots. A package whose source a run cannot read keeps its committed text.
 
-Cloudflare Worker `elispore` serves `elispore.conao3.com` from `redirect/wrangler.jsonc`. `redirect/public/_redirects` returns permanent 301 redirects to `https://s.conao3.com/tools/elispore/` while preserving the path and query string. Workers Builds watches the `deploy` branch with root directory `/redirect`, empty build command and deploy command `npx wrangler deploy`; the `Deploy` workflow (`.github/workflows/deploy.yml`) pushes the target commit to that branch.
+Cloudflare Worker `elispore` serves `elispore.conao3.com` from `redirect/wrangler.jsonc`. `redirect/public/_redirects` returns permanent 301 redirects to `https://s.conao3.com/tools/elispore/` while preserving the path and query string. Workers Builds watches the `deploy` branch with root directory `/redirect`, empty build command and deploy command `npx wrangler deploy`; the `Deploy` workflow (`.github/workflows/deploy.yml`), started manually in the GitHub environment `production`, checks that `redirect/wrangler.jsonc` and `redirect/public/_redirects` exist and pushes the commit to that branch. It installs and builds nothing.
 
 ```sh
 gh workflow run deploy.yml -R conao3/ts-elispore --ref master

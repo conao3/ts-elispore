@@ -174,8 +174,10 @@ try {
     if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") {
       errors.push({ type: "console.error", args: m.params.args })
     }
-    if (m.method === "Log.entryAdded" && m.params.entry?.level === "error") {
-      errors.push({ type: "log.error", entry: m.params.entry })
+    // Violations of the Content-Security-Policy have the source "security".
+    const entry = m.method === "Log.entryAdded" ? m.params.entry : null
+    if (entry && (entry.level === "error" || entry.source === "security")) {
+      errors.push({ type: "log.error", entry })
     }
   })
   async function send(method, params = {}) {
@@ -351,6 +353,8 @@ try {
   await edit("https://github.com/minad/vertico")
   await waitFor(`document.querySelector('#count').textContent==='1 package'`)
   assert.equal(await evaluate("document.querySelector('.package').dataset.name"), "minad/vertico")
+  await edit("https://codeberg.org/minad/vertico")
+  assert.equal(await evaluate("document.querySelector('#query-status').textContent"), "")
   await edit("archived:false fork:false")
   await waitFor(`location.search===''`)
   await openSearch("?q=license:mit")
@@ -998,6 +1002,9 @@ try {
   await settle()
   await click('[role=dialog] [data-category="Themes"]')
   assert.ok(await evaluate(`document.querySelector('#query').value.includes('topic:theme')`))
+  await waitFor(
+    `/^Show (?!1 )[\\d,]+ packages$/.test(document.querySelector('.show-results').textContent)`,
+  )
   await key("Escape", "Escape", 27)
   assert.equal(await evaluate(`document.querySelector('[role=dialog]')`), null)
   assert.equal(await evaluate(`document.activeElement.id`), "mobile-filter")
@@ -1010,6 +1017,7 @@ try {
   )
   await edit("repo:minad/vertico")
   await click("#mobile-filter")
+  await waitFor(`document.querySelector('.show-results')?.textContent==='Show 1 package'`)
   await click(".show-results")
   await settle()
   await evaluate(
@@ -1201,15 +1209,21 @@ try {
             overflow: document.documentElement.scrollWidth - window.innerWidth,
             header: box(document.querySelector('header')),
             brand: document.querySelector('.brand').scrollWidth - document.querySelector('.brand').clientWidth,
-            links: [...document.querySelectorAll('header a')]
+            links: [...document.querySelectorAll('header a:not(.skip-link)')]
               .filter((link) => link.offsetParent)
               .map((link) => ({ name: link.ariaLabel ?? link.textContent.trim(), ...box(link) })),
             icon: box(document.querySelector('header .source-link svg')),
+            skip: box(document.querySelector('header .skip-link')),
+            letters: [...document.querySelectorAll('.letter-nav a')].map(box),
           }
         })()`)
         const place = `/${page} at ${width}px`
         assert.ok(layout.overflow <= 0, `${place} overflows by ${layout.overflow}px`)
         assert.ok(layout.brand <= 0, `${place} clips the brand`)
+        assert.ok(layout.skip.width <= 1, `${place} hides the skip link`)
+        assert.equal(layout.letters.length > 20, page === "packages/", place)
+        for (const { left, right } of layout.letters)
+          assert.ok(left >= 0 && right <= width, `a letter link is outside ${place}`)
         assert.deepEqual(
           layout.links.map(({ name }) => name),
           ["Elispore home", "Packages", "About & rules", "Source on GitHub"],
@@ -1236,6 +1250,153 @@ try {
     console.log("Mobile header checks passed at 375px, 360px and 320px on four pages.")
   }
 
+  async function checkSkipLinks() {
+    const active = `(() => {
+      const element = document.activeElement
+      const { left, right, top, bottom, width } = element.getBoundingClientRect()
+      return { skip: element.matches('header > .skip-link'), text: element.textContent, left, right, top, bottom, width }
+    })()`
+    for (const width of [1440, 320]) {
+      await setViewport(width, 900, width === 320)
+      for (const page of ["", "about/", "packages/", "packages/magit/"]) {
+        const place = `/${page} at ${width}px`
+        await open(site + page, page ? "document.readyState === 'complete'" : mounted)
+        await key("Tab", "Tab", 9)
+        const link = await evaluate(active)
+        assert.equal(link.skip, true, `the first Tab on ${place}`)
+        assert.equal(link.text, page ? "Skip to content" : "Skip to search")
+        assert.ok(link.width > 80 && link.left >= 0 && link.right <= width, place)
+        assert.ok(link.top >= 0 && link.bottom <= 56, place)
+        assert.ok(await evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
+        if (page === "") await screenshot(`elispore-skip-link-${width}`)
+        await key("Enter", "Enter", 13)
+        await waitFor(`document.activeElement.id==='${page ? "main" : "query"}'`)
+        assert.equal(await evaluate("location.hash"), page ? "#main" : "")
+        if (page) {
+          await key("Tab", "Tab", 9)
+          assert.ok(
+            await evaluate(
+              "document.activeElement.id !== 'main' && document.activeElement.closest('#main') !== null",
+            ),
+            `the Tab after the skip link on ${place}`,
+          )
+        }
+      }
+    }
+    await setViewport(1440, 1200)
+    assertNoErrors("skip links")
+    console.log("Skip links passed: first Tab stop on four pages at 1440px and 320px.")
+  }
+
+  async function checkOpenRowsAmongMany() {
+    const rows = () =>
+      evaluate("[...document.querySelectorAll('.package')].map((row) => row.dataset.name)")
+    const more = "document.querySelector('.more').textContent"
+    const isOpen = (name) =>
+      evaluate(
+        `document.querySelector('.package[data-name="${name}"]').hasAttribute('data-expanded')`,
+      )
+    const byName = "document.querySelector('#sort')?.textContent==='Name A–Z'"
+    const loaded = "document.querySelectorAll('.package').length >= 30"
+    // The details arrive in their own chunk and move the button below them.
+    const detailed = "Boolean(document.querySelector('.package[data-expanded] .installation'))"
+    await openSearch("?sort=name")
+    await waitFor(`${byName} && ${loaded}`)
+    await click(".more")
+    const sorted = await rows()
+    assert.equal(sorted.length, 60)
+    assert.ok(!sorted.includes("magit/magit"))
+
+    async function checkMagit() {
+      await waitFor(
+        `${byName} && document.querySelector('.package')?.dataset.name==='${sorted[0]}'`,
+      )
+      await waitFor(detailed)
+      await settle()
+      assert.deepEqual(await rows(), [...sorted.slice(0, 30), "magit/magit"])
+      assert.equal(await isOpen("magit/magit"), true)
+      assert.match(await evaluate(more), /\(31 of [\d,]+\)/)
+      await click(".more")
+      assert.deepEqual(await rows(), [...sorted, "magit/magit"])
+      assert.match(await evaluate(more), /\(61 of [\d,]+\)/)
+    }
+    await openSearch()
+    await waitFor(`Boolean(document.querySelector('.package[data-name="magit/magit"]'))`)
+    await click('.package[data-name="magit/magit"] .repo-trigger')
+    assert.equal(await isOpen("magit/magit"), true)
+    await click("#sort")
+    await key("End", "End", 35)
+    await key("Enter", "Enter", 13)
+    await checkMagit()
+    await openSearch("?sort=name&open=magit%2Fmagit")
+    await checkMagit()
+
+    // The next page includes this row.
+    await openSearch(`?sort=name&open=${encodeURIComponent(sorted[45])}`)
+    await waitFor(`${byName} && document.querySelectorAll('.package').length === 31`)
+    await waitFor(detailed)
+    await settle()
+    assert.deepEqual(await rows(), [...sorted.slice(0, 30), sorted[45]])
+    await click(".more")
+    assert.deepEqual(await rows(), sorted)
+    assert.equal(await isOpen(sorted[45]), true)
+
+    await openSearch("?q=user:minad&sort=name&open=minad%2Fvertico")
+    await waitFor(`${byName} && Boolean(document.querySelector('.package[data-expanded]'))`)
+    const names = await rows()
+    assert.equal(new Set(names).size, names.length)
+    const total = await evaluate("parseInt(document.querySelector('#count').textContent, 10)")
+    assert.equal(await evaluate("Boolean(document.querySelector('.more'))"), names.length < total)
+    assertNoErrors("open rows among many results")
+    console.log("Open rows passed: 31 rows after a sort or a direct load, and each row once.")
+  }
+
+  async function checkPackageCopy() {
+    await open(site + "packages/magit/", "document.readyState === 'complete'")
+    await evaluate(
+      `Object.defineProperty(navigator, 'clipboard', {configurable:true,value:{writeText:async text=>{window.copiedSnippet=text}}})`,
+    )
+    const state = `[[...document.querySelectorAll('[data-copy]')].slice(0, 2).map((button) => button.textContent), document.querySelector('[data-copy-status]').textContent]`
+    const [first, second] = [1, 2].map((n) => `.package-code:nth-of-type(${n}) [data-copy]`)
+    assert.equal(
+      await evaluate(
+        `(()=>{const e=document.querySelector('[data-copy-status]');return e.getAttribute('aria-live')+' '+e.getAttribute('role')+' '+e.getBoundingClientRect().width})()`,
+      ),
+      "polite status 1",
+    )
+    assert.deepEqual(await evaluate(state), [["Copy", "Copy"], ""])
+    await click(first)
+    assert.equal(
+      await evaluate("window.copiedSnippet"),
+      await evaluate("document.querySelector('.package-code code').textContent"),
+    )
+    assert.deepEqual(await evaluate(state), [["Copied", "Copy"], "Copied to clipboard"])
+    await click(second)
+    assert.deepEqual(await evaluate(state), [["Copy", "Copied"], "Copied to clipboard"])
+    // Another copy starts the time again.
+    await new Promise((r) => setTimeout(r, 1200))
+    await click(second)
+    await new Promise((r) => setTimeout(r, 1200))
+    assert.deepEqual(await evaluate(state), [["Copy", "Copied"], "Copied to clipboard"])
+    await waitFor(`JSON.stringify(${state})==='[["Copy","Copy"],""]'`)
+    assertNoErrors("package page copy")
+    console.log("Package page copy passed: status text, one copied button, and reset.")
+  }
+
+  async function checkLetterLinks() {
+    await open(site + "packages/", "document.readyState === 'complete'")
+    await click('.letter-nav a[href="#letter-m"]')
+    assert.equal(await evaluate("location.hash"), "#letter-m")
+    const top = await evaluate("document.querySelector('#letter-m').getBoundingClientRect().top")
+    assert.ok(top >= 56 && top < 120, `the heading is at ${top}px, below the header`)
+    assert.equal(await evaluate("document.querySelector('#letter-m').textContent"), "M")
+    await evaluate("scrollTo(0, 0)")
+    await settle()
+    await screenshot("elispore-packages-letters")
+    assertNoErrors("letter links")
+    console.log("Letter links passed: a jump to a heading below the sticky header.")
+  }
+
   const get = (page) => fetch(site + page, { redirect: "manual" })
   async function checkServer() {
     const checks = await get("checks.json")
@@ -1243,7 +1404,11 @@ try {
       checks.headers.get("cache-control"),
       "public, max-age=3600, stale-while-revalidate=86400",
     )
-    assert.equal(checks.headers.get("content-security-policy"), null)
+    for (const page of ["checks.json", "", "about/", "packages/", "packages/magit/"])
+      assert.equal(
+        (await get(page)).headers.get("content-security-policy"),
+        "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
+      )
     const html = await (await get("")).text()
     const payloads = [...html.matchAll(/"([^"]*\/assets\/[a-z-]+-[0-9a-f]{8}\.json)"/g)]
     assert.equal(payloads.length, 3)
@@ -1536,6 +1701,10 @@ try {
     console.log("Failure checks passed: refused history updates, and the error page with Reload.")
   }
   await checkMobileHeaders()
+  await checkSkipLinks()
+  await checkOpenRowsAmongMany()
+  await checkPackageCopy()
+  await checkLetterLinks()
   if (!process.argv[2]) {
     await checkServer()
     await checkHeldData()

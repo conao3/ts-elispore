@@ -5,7 +5,7 @@ import { safeUrl } from "../scripts/package-archives"
 import { buildAboutHtml, escapeHtml, serializeJsonLd } from "../vite.config"
 import { archivePackageSchema, catalogSchema, normalizeSafeUrl, type Entry } from "./catalog"
 import { checkPrefix, parseQuery, searchEntries, setQualifier } from "./query"
-import { installationSnippet } from "./snippet"
+import { installationExample } from "./snippet"
 
 const entry: Entry = {
   id: 1,
@@ -290,23 +290,28 @@ test("checks exact and hyphen-prefixed package names against all sources", () =>
 })
 
 test("generates a leaf VC declaration", () => {
-  expect(installationSnippet(entry)).toBe(
+  expect(installationExample(entry, "leaf", [], "vc").code).toBe(
     '(leaf vertico\n  :vc (:url "https://github.com/minad/vertico"))',
   )
 })
 
 test("removes the repository .el suffix for the leaf name", () => {
   expect(
-    installationSnippet({
-      ...entry,
-      name: "conao3/leaner-ts-mode.el",
-      url: "https://github.com/conao3/leaner-ts-mode.el",
-    }),
+    installationExample(
+      {
+        ...entry,
+        name: "conao3/leaner-ts-mode.el",
+        url: "https://github.com/conao3/leaner-ts-mode.el",
+      },
+      "leaf",
+      [],
+      "vc",
+    ).code,
   ).toBe('(leaf leaner-ts-mode\n  :vc (:url "https://github.com/conao3/leaner-ts-mode.el"))')
 })
 
 test("generates a use-package VC declaration when selected", () => {
-  expect(installationSnippet(entry, "use-package")).toBe(
+  expect(installationExample(entry, "use-package", [], "vc").code).toBe(
     '(use-package vertico\n  :vc (:url "https://github.com/minad/vertico"))',
   )
 })
@@ -330,14 +335,14 @@ test("uses the queried MELPA recipe's name, branch, and exact source directory i
   }
   const options =
     ':vc (:url "https://github.com/owner/monorepo" :branch "stable" :lisp-dir "src/elisp")'
-  expect(installationSnippet(imported, "leaf", parseQuery('repo:owner/monorepo "PKG-MODE"'))).toBe(
-    `(leaf pkg-mode\n  ${options})`,
-  )
-  expect(installationSnippet(imported, "use-package", parseQuery("mode"))).toBe(
+  expect(
+    installationExample(imported, "leaf", parseQuery('repo:owner/monorepo "PKG-MODE"'), "vc").code,
+  ).toBe(`(leaf pkg-mode\n  ${options})`)
+  expect(installationExample(imported, "use-package", parseQuery("mode"), "vc").code).toBe(
     `(use-package pkg-mode\n  ${options})`,
   )
   for (const filters of [parseQuery("repo:owner/monorepo"), parseQuery("pkg")]) {
-    expect(installationSnippet(imported, "leaf", filters)).toBe(
+    expect(installationExample(imported, "leaf", filters, "vc").code).toBe(
       '(leaf pkg\n  :vc (:url "https://github.com/owner/monorepo"))',
     )
   }
@@ -361,7 +366,7 @@ test("ranks matching MELPA recipes by the number of terms, exact name, then shor
     ["vertico vertico-prescient-extension", "vertico-prescient-extension"],
     ["nonexistent", "prescient"],
   ] as const) {
-    expect(installationSnippet(imported, "leaf", parseQuery(query))).toBe(
+    expect(installationExample(imported, "leaf", parseQuery(query), "vc").code).toBe(
       `(leaf ${name}\n  :vc (:url "https://github.com/minad/vertico"))`,
     )
   }

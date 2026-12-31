@@ -148,8 +148,11 @@ Generated package/autoload files and test directories/files are excluded.
 GitHub names strip `emacs-` and `.el`; when no matching file exists, the
 shortest root-level file stem is used. The S-expression reader is not an Emacs
 reader or macro expander; it is used for `defface` specs, and malformed or
-unbalanced input is a package parse error. Files are read lossily as UTF-8 to
-accommodate legacy source encodings. Downloads and expanded archives are
+unbalanced input is a package parse error. Files are read as UTF-8, or as 7-bit
+ISO-2022 (including ISO-2022-JP) when its escape sequences select a character
+set. Other files have the encoding of their Emacs `coding:` declaration, and
+without one invalid UTF-8 is read as Windows-1252, or lossily when the file
+also has valid UTF-8 characters. Downloads and expanded archives are
 limited to 64 MiB; archives are never extracted onto disk.
 
 ## Updating rules

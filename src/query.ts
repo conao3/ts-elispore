@@ -51,6 +51,7 @@ export function tokenize(value: string): string[] {
 const qualifier = /^([a-z]+):([\s\S]*)$/i
 const githubRepositoryUrl =
   /^(?:https?:\/\/)?(?:www\.)?github\.com\/([a-z0-9-]+\/[a-z0-9_.-]+?)(?:\.git)?(?:[/?#].*)?$/i
+const webUrl = /^https?:\/\//i
 const comparison = /^(>=|<=|>|<)?(.+)$/
 
 export function highlightQuery(value: string): QuerySegment[] {
@@ -173,7 +174,7 @@ export function parseQuery(value: string): Filter[] {
     const repository = githubRepositoryUrl.exec(raw)
     if (repository?.[1] && !/\/\.{1,2}$/.test(repository[1]))
       return [{ raw, key: "repo", value: repository[1].toLowerCase() }]
-    const match = qualifier.exec(raw)
+    const match = webUrl.test(raw) ? null : qualifier.exec(raw)
     if (!match) {
       const term = unquote(raw)
       return term.trim() ? [{ raw, key: null, value: term }] : []

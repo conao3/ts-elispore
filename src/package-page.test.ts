@@ -4,10 +4,12 @@ import { expect, test } from "vite-plus/test"
 import { packagePageNames } from "./components/package-row-details"
 import {
   packageDescription,
+  PackageIndex,
   PackagePage,
   type PackagePageData,
   packageSummary,
 } from "./package-page"
+import { sitemap } from "./prerender"
 
 const page = (name: string, summary: string, commands = 0): PackagePageData => ({
   details: {
@@ -79,6 +81,31 @@ test("shows an archive example that does not use the package's own macro", () =>
   const html = render(page("use-package", "Macro"))
   expect(html).toContain("(leaf use-package\n  :ensure t)")
   expect(html).not.toContain("(use-package use-package")
+})
+
+test("links each group of the package index to its heading", () => {
+  const names = ["0x0", "avy", "Buttercup", "bbdb"]
+  const html = renderToStaticMarkup(
+    createElement(PackageIndex, { pages: names.map((name) => page(name, "Summary")) }),
+  )
+  const links = [...html.matchAll(/<a href="#(letter-[^"]*)">([^<]*)<\/a>/g)]
+  const headings = [...html.matchAll(/<h2 id="(letter-[^"]*)">([^<]*)<\/h2>/g)]
+  const groups = [
+    ["letter-other", "#"],
+    ["letter-a", "A"],
+    ["letter-b", "B"],
+  ]
+  expect(links.map(([, id, letter]) => [id, letter])).toEqual(groups)
+  expect(headings.map(([, id, letter]) => [id, letter])).toEqual(groups)
+})
+
+test("lists the pages in the sitemap by address only", () => {
+  const xml = sitemap(["https://example.org/a/", "https://example.org/b/"])
+  expect(xml.match(/<loc>[^<]*<\/loc>/g)).toEqual([
+    "<loc>https://example.org/a/</loc>",
+    "<loc>https://example.org/b/</loc>",
+  ])
+  expect(xml).not.toContain("lastmod")
 })
 
 const withLicense = (license: string | null) => {

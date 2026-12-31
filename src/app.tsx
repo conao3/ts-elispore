@@ -44,6 +44,7 @@ import { SidebarFilters } from "./components/sidebar-filters"
 import { Footer } from "./footer"
 import { initialPageLimit, readInitialSnapshot } from "./initial-snapshot"
 import { preloadable, whenIdle } from "./preloadable"
+import { packageCount } from "./presentation"
 import {
   checkPrefix,
   highlightQuery,
@@ -56,7 +57,13 @@ import {
 import { restoreQuerySelection, type QueryInputState } from "./query-input"
 import { reuseChecks, reuseEntries } from "./reuse"
 import { base, dataAssetUrl } from "./site"
-import { defaultQuery, isSortOrder, readSearchState, writeSearchState } from "./search-state"
+import {
+  defaultQuery,
+  isSortOrder,
+  readSearchState,
+  visibleResults,
+  writeSearchState,
+} from "./search-state"
 import { normalizeTopic } from "./topics"
 
 const MobileFilterSheet = preloadable(() =>
@@ -119,7 +126,7 @@ function AboutPage({ aboutComponent: About }: { aboutComponent: ComponentType<Ab
   return (
     <>
       <Header packageCount={0} refreshedDate="" page="about" />
-      <Suspense fallback={<main className="about-page" />}>
+      <Suspense fallback={<main id="main" tabIndex={-1} className="about-page" />}>
         <About checksState={checksState} onRetryChecks={retryChecks} />
       </Suspense>
       <AdSlot />
@@ -418,14 +425,10 @@ function SearchPage({ queryInput }: { queryInput: QueryInputState | null }) {
 
   const openSet = useMemo(() => new Set(openNames.map((name) => name.toLowerCase())), [openNames])
 
-  const displayedLimit = useMemo(() => {
-    if (openSet.size === 0) return limit
-    let required = limit
-    for (let i = limit; i < state.results.length; i++) {
-      if (openSet.has(state.results[i]!.name.toLowerCase())) required = i + 1
-    }
-    return required
-  }, [limit, openSet, state.results])
+  const visibleEntries = useMemo(
+    () => visibleResults(state.results, limit, openSet),
+    [state.results, limit, openSet],
+  )
 
   useEffect(() => {
     if (loading || !pendingScrollOpen.current) return
@@ -440,9 +443,7 @@ function SearchPage({ queryInput }: { queryInput: QueryInputState | null }) {
     }
   }, [loading, openNames, state.results])
 
-  const displayedEntries = usingInitialCatalog
-    ? initialSnapshot.entries
-    : state.results.slice(0, displayedLimit)
+  const displayedEntries = usingInitialCatalog ? initialSnapshot.entries : visibleEntries
   const totalResultCount = usingInitialCatalog
     ? initialSnapshot.defaultResultCount
     : state.results.length
@@ -533,9 +534,7 @@ function SearchPage({ queryInput }: { queryInput: QueryInputState | null }) {
           <div className="toolbar">
             <h2>
               <span id="count" aria-live="polite">
-                {loading && !usingInitialCatalog
-                  ? "Loading…"
-                  : `${totalResultCount.toLocaleString("en")} ${totalResultCount === 1 ? "package" : "packages"}`}
+                {loading && !usingInitialCatalog ? "Loading…" : packageCount(totalResultCount)}
               </span>
             </h2>
             <DialogTrigger
@@ -646,7 +645,7 @@ function SearchPage({ queryInput }: { queryInput: QueryInputState | null }) {
                   </div>
                 )}
                 {totalResultCount > displayedEntries.length && (
-                  <Button className="more" onPress={() => setLimit(displayedLimit + 30)}>
+                  <Button className="more" onPress={() => setLimit(limit + initialPageLimit)}>
                     Show more packages ({displayedEntries.length.toLocaleString("en")} of{" "}
                     {totalResultCount.toLocaleString("en")}) ↓
                   </Button>

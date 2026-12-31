@@ -505,6 +505,49 @@ fn tar_and_github_main_selection_license_and_exclusions() {
 }
 
 #[test]
+fn reads_libraries_in_their_source_encodings() {
+    let library = |coding: &str, text: &str| {
+        GOOD.replacen("-*-", &format!("-*- coding: {coding};"), 1)
+            .replace("(provide 'sample)", &format!("{text}\n(provide 'sample)"))
+    };
+    let single = archive::Package {
+        key: "melpa/sample".into(),
+        kind: "single".into(),
+        ..archive::github("owner/sample").unwrap()
+    };
+    // The bytes of these characters include quotation marks, parentheses and a backslash.
+    let jis = library("iso-2022-jp", "(list \"\x1b$BF|K\\!\"!(!)\x1b(B\")");
+    let tar = archive::Package {
+        kind: "tar".into(),
+        ..single.clone()
+    };
+    for (package, bytes) in [
+        (&single, jis.clone().into_bytes()),
+        (&tar, tarball(&[("sample-1/sample.el", &jis)], false)),
+    ] {
+        let files = archive::files(package, &bytes).unwrap();
+        assert_eq!(
+            files.libraries[0].1,
+            library("iso-2022-jp", "(list \"日本、；？\")")
+        );
+        sexp::parse(&files.libraries[0].1).unwrap();
+        assert!(failed(archive::unpack(package, &bytes).unwrap()).is_empty());
+    }
+    for (coding, encoding, text) in [
+        ("utf-8", encoding_rs::UTF_8, "日本、é"),
+        ("euc-jp", encoding_rs::EUC_JP, "日本、"),
+        ("shift_jis", encoding_rs::SHIFT_JIS, "表示"),
+        ("latin-1", encoding_rs::WINDOWS_1252, "café"),
+        ("undecided", encoding_rs::WINDOWS_1252, "café"),
+    ] {
+        let source = library(coding, &format!("(list \"{text}\")"));
+        let files = archive::files(&single, &encoding.encode(&source).0).unwrap();
+        assert_eq!(files.libraries[0].1, source, "{coding}");
+        sexp::parse(&files.libraries[0].1).unwrap();
+    }
+}
+
+#[test]
 fn character_literals_preserve_syntax_state_and_detect_sharp_quote() {
     let snippet = "(list ?\\C-\" ?\\^\" ?\\C-; [?a?\"] \"(ignore-errors x)\")\n(mapcar 'car xs)\n(provide 'sample)";
     let text = GOOD.replace("(provide 'sample)", snippet);

@@ -6,6 +6,10 @@ export function oneYearAgoDate(now: Date = new Date()): string {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
 }
 
+export function packageCount(count: number): string {
+  return `${count.toLocaleString("en")} ${count === 1 ? "package" : "packages"}`
+}
+
 export function relativeTime(date: string, now = Date.now()): string {
   const days = Math.max(0, Math.floor((now - Date.parse(date)) / 86400000))
   return days < 1

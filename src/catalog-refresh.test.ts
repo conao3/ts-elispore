@@ -188,6 +188,23 @@ test("excludes mirrors, forks, and configuration distributions", () => {
 
 const tree = (...names: string[]) => ({ entries: names.map((name) => ({ name, type: "blob" })) })
 
+test("rejects repositories with only settings, generated files and tests", () => {
+  for (const name of [
+    ".dir-locals.el",
+    "demo-pkg.el",
+    "demo-autoloads.el",
+    "demo-test.el",
+    "demo-tests.el",
+    "test.el",
+    "tests.el",
+  ]) {
+    expect(hasPackageFiles({ root: tree(name), lisp: tree(name) })).toBe(false)
+    expect(hasPackageFiles({ root: tree(name), lisp: tree("demo.el") })).toBe(true)
+  }
+  const response = { data: { r0: { root: tree(".dir-locals.el", "demo-pkg.el"), lisp: null } } }
+  expect(packagesInBatch([{ full_name: "owner/recipes" }], response)).toEqual([])
+})
+
 test("names the package after its library only when the repository has a single one", () => {
   const generated = [
     "demo-pkg.el",
