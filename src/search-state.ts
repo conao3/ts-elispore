@@ -2,7 +2,7 @@ export const sortOrders = ["stars", "updated", "name"] as const
 export type SortOrder = (typeof sortOrders)[number]
 
 type SearchState = { query: string; sort: SortOrder }
-export const defaultQuery = "-archived:true"
+export const defaultQuery = "-archived:true -fork:true"
 const defaultSort: SortOrder = "stars"
 
 export function isSortOrder(value: unknown): value is SortOrder {

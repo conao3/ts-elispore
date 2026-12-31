@@ -3,6 +3,7 @@ import {
   api,
   assertNoExcessiveShrinkage,
   discoveryQueries,
+  githubCatalogEntry,
   hasPackageFiles,
   isPackageCandidate,
   mainPackageName,
@@ -55,6 +56,8 @@ test("rejects incomplete_results from GitHub search API", () => {
     license: { spdx_id: "GPL-3.0" },
   }
   expect(parseSearchResponse({ incomplete_results: false, items: [item] }).items).toHaveLength(1)
+  expect(githubCatalogEntry(item).fork).toBe(false)
+  expect(githubCatalogEntry({ ...item, fork: true }).fork).toBe(true)
   expect(() => parseSearchResponse({ incomplete_results: true, items: [item] })).toThrow(
     /incomplete_results/,
   )

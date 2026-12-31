@@ -21,6 +21,7 @@ export function SidebarFilters({
   licenseOptions,
   pushed,
   includeArchived,
+  includeForks,
   query,
   onQualify,
   onSetSelectedQualifiers,
@@ -34,6 +35,7 @@ export function SidebarFilters({
   licenseOptions: string[]
   pushed: string[]
   includeArchived: boolean
+  includeForks: boolean
   query: string
   onQualify: (key: string, value: string, append?: boolean, exclude?: boolean) => void
   onSetSelectedQualifiers: (key: string, values: string[]) => void
@@ -107,6 +109,15 @@ export function SidebarFilters({
         >
           <span className="checkbox-mark" />
           Include archived
+        </Checkbox>
+        <Checkbox
+          className="check"
+          name="fork"
+          isSelected={includeForks}
+          onChange={(checked) => onQualify("fork", checked ? "" : "true", false, !checked)}
+        >
+          <span className="checkbox-mark" />
+          Include forks
         </Checkbox>
       </fieldset>
       {query === "" ? (

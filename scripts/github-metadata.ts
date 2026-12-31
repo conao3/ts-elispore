@@ -29,6 +29,7 @@ const repositorySchema = z.object({
   stargazerCount: z.number(),
   pushedAt: z.string().nullable(),
   isArchived: z.boolean(),
+  isFork: z.boolean(),
   owner: z.object({ __typename: z.enum(["User", "Organization"]) }),
   primaryLanguage: z.object({ name: z.string() }).nullable(),
   licenseInfo: z.object({ spdxId: z.string().nullable() }).nullable(),
@@ -38,7 +39,7 @@ const repositorySchema = z.object({
 })
 const batchSchema = graphqlBatchResultSchema(repositorySchema)
 const repositoryFields = `
-  databaseId nameWithOwner description url stargazerCount pushedAt isArchived
+  databaseId nameWithOwner description url stargazerCount pushedAt isArchived isFork
   owner { __typename }
   primaryLanguage { name }
   licenseInfo { spdxId }
@@ -54,6 +55,7 @@ function metadataEntry(r: z.infer<typeof repositorySchema>): Entry {
     stars: r.stargazerCount,
     updated: r.pushedAt ?? undefined,
     archived: r.isArchived,
+    fork: r.isFork,
     topics: r.repositoryTopics.nodes.map(({ topic }) => topic.name),
     license: r.licenseInfo?.spdxId ?? null,
     language: r.primaryLanguage?.name ?? null,

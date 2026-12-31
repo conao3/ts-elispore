@@ -89,7 +89,7 @@ test("checkPrefix registers unbuilt melpaRecipes and suppresses monorepo inferre
   })
 })
 
-test("validates source: values and treats archived:undefined entries as archived:false", () => {
+test("validates source: values and treats archived:undefined and fork:undefined entries as false", () => {
   expect(() => parseQuery("source:nongnu")).toThrow(/Use a valid source:/)
   expect(() => parseQuery("source:elpa")).toThrow(/Use a valid source:/)
   expect(parseQuery("source:nongnu-elpa")).toMatchObject([
@@ -106,11 +106,19 @@ test("validates source: values and treats archived:undefined entries as archived
     topics: [],
     sources: ["gnu-elpa"],
     archived: undefined,
+    fork: undefined,
   }
   const archivedRepo: Entry = {
     ...entry,
     id: 99,
     archived: true,
+    fork: false,
+  }
+  const forkedRepo: Entry = {
+    ...entry,
+    id: 100,
+    archived: false,
+    fork: true,
   }
   expect(searchEntries([archiveOnly, archivedRepo], "archived:false", "name")).toEqual([
     archiveOnly,
@@ -118,6 +126,11 @@ test("validates source: values and treats archived:undefined entries as archived
   expect(searchEntries([archiveOnly, archivedRepo], "archived:true", "name")).toEqual([
     archivedRepo,
   ])
+  expect(searchEntries([archiveOnly, forkedRepo], "fork:false", "name")).toEqual([archiveOnly])
+  expect(searchEntries([archiveOnly, forkedRepo], "-fork:true", "name")).toEqual([archiveOnly])
+  expect(searchEntries([archiveOnly, forkedRepo], "fork:true", "name")).toEqual([forkedRepo])
+  expect(searchEntries([archiveOnly, forkedRepo], "-fork:false", "name")).toEqual([forkedRepo])
+  expect(() => parseQuery("fork:yes")).toThrow("Use fork:true or fork:false.")
 })
 
 test("rejects mid-token quotation marks with a clear diagnostic", () => {

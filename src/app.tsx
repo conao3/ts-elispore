@@ -204,6 +204,9 @@ export function App() {
   const includeArchived = !state.filters.some(
     ({ key, value, exclude }) => key === "archived" && value === (exclude ? "true" : "false"),
   )
+  const includeForks = !state.filters.some(
+    ({ key, value, exclude }) => key === "fork" && value === (exclude ? "true" : "false"),
+  )
 
   function handleQueryEditFailure() {
     if (mobileFilters && mobileEditQueryButton.current) {
@@ -240,6 +243,7 @@ export function App() {
       licenseOptions={licenseOptions}
       pushed={pushed}
       includeArchived={includeArchived}
+      includeForks={includeForks}
       query={query}
       onQualify={qualify}
       onSetSelectedQualifiers={updateSelectedQualifiers}

@@ -309,6 +309,7 @@ export function PackagePage(data: PackagePageData) {
         <DocText text={packageSummary(data)} />
       </p>
       {entry.archived && <p className="note">The upstream repository is archived.</p>}
+      {entry.fork && <p className="note">The upstream repository is a fork.</p>}
       <dl className="package-facts">
         <Fact label="Requires">{emacs && `Emacs ${emacs} or later`}</Fact>
         {entry.archives

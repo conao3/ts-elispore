@@ -247,12 +247,15 @@ try {
   })
   await send("Page.navigate", { url: origin + "/" })
   await waitFor(`Boolean(document.querySelector('.package'))`)
-  assert.equal(await evaluate("document.querySelector('#query').value"), "-archived:true")
+  assert.equal(
+    await evaluate("document.querySelector('#query').value"),
+    "-archived:true -fork:true",
+  )
   assert.equal(await evaluate("location.search"), "")
   await edit("https://github.com/minad/vertico")
   await waitFor(`document.querySelector('#count').textContent==='1 package'`)
   assert.equal(await evaluate("document.querySelector('.package').dataset.name"), "minad/vertico")
-  await edit("-archived:true")
+  await edit("-archived:true -fork:true")
   await waitFor(`location.search===''`)
   await send("Page.navigate", { url: origin + "/?q=license:mit" })
   const licenseSelector = ".license-group input[type=checkbox]"
@@ -330,9 +333,10 @@ try {
   assert.equal(await evaluate("document.querySelector('#query').value"), "")
   assert.equal(await evaluate("new URL(location.href).searchParams.get('q')"), "")
   assert.equal(await evaluate(`document.querySelector('input[name="archived"]').checked`), true)
+  assert.equal(await evaluate(`document.querySelector('input[name="fork"]').checked`), true)
   assert.match(await evaluate("document.querySelector('.more').textContent"), /\(30 of [\d,]+\)/)
   await evaluate(
-    `(()=>{const el=document.querySelector('aside .disabled-trigger');el.scrollIntoView({block:'center'});document.querySelector('aside input[name="archived"]').focus()})()`,
+    `(()=>{const el=document.querySelector('aside .disabled-trigger');el.scrollIntoView({block:'center'});document.querySelector('aside input[name="fork"]').focus()})()`,
   )
   await settle()
   await key("Tab", "Tab", 9)
@@ -862,6 +866,45 @@ try {
       `Boolean(document.querySelector('[role=dialog][aria-label="Package filters"]'))`,
     ),
   )
+  const mobileSheet = await evaluate(`(() => {
+    const overlay = document.querySelector('.filter-overlay')
+    const dialog = document.querySelector('.filter-dialog')
+    const content = document.querySelector('.sheet-content')
+    content.scrollTop = content.scrollHeight
+    const forkInput = content.querySelector('input[name="fork"]')
+    const forkLabel = forkInput.closest('label')
+    const clearButton = content.querySelector('.clear')
+    const contentRect = content.getBoundingClientRect()
+    const inputRect = forkInput.getBoundingClientRect()
+    const labelRect = forkLabel.getBoundingClientRect()
+    const clearRect = clearButton.getBoundingClientRect()
+    return {
+      overlayOverflow: overlay.scrollHeight - overlay.clientHeight,
+      dialogBottom: dialog.getBoundingClientRect().bottom,
+      innerHeight: window.innerHeight,
+      scrollTop: content.scrollTop,
+      inputInsideLabel: inputRect.top >= labelRect.top - 2 && inputRect.bottom <= labelRect.bottom + 2,
+      clearVisible: clearRect.top >= contentRect.top && clearRect.bottom <= contentRect.bottom + 1,
+    }
+  })()`)
+  assert.equal(mobileSheet.overlayOverflow, 0)
+  assert.ok(mobileSheet.dialogBottom <= mobileSheet.innerHeight + 1)
+  assert.ok(mobileSheet.scrollTop > 0)
+  assert.equal(mobileSheet.inputInsideLabel, true)
+  assert.equal(mobileSheet.clearVisible, true)
+  await click('[role=dialog] label:has(input[name="fork"])')
+  assert.equal(
+    await evaluate(`document.querySelector('#query').value.includes('-fork:true')`),
+    true,
+  )
+  assert.ok(
+    await evaluate(
+      `Math.abs(document.querySelector('.sheet-content').scrollTop - ${mobileSheet.scrollTop}) <= 2`,
+    ),
+  )
+  await click('[role=dialog] label:has(input[name="fork"])')
+  await evaluate(`document.querySelector('.sheet-content').scrollTop = 0`)
+  await settle()
   await click('[role=dialog] [data-category="Themes"]')
   assert.ok(await evaluate(`document.querySelector('#query').value.includes('topic:theme')`))
   await key("Escape", "Escape", 27)

@@ -16,7 +16,7 @@ Each row names the state that drives a feature and the test that covers it. `bro
 | Catalog           | `/catalog.json`, search page only  | Page load, retry after an error                        |
 | Checks            | `/checks.json`                     | Page load, retry after an error                        |
 
-The URL has neither `q` nor `sort` in the initial state (`-archived:true`, sorted by stars).
+The URL has neither `q` nor `sort` in the initial state (`-archived:true -fork:true`, sorted by stars).
 `?q=` with no value means that every filter is cleared.
 
 ## Transitions

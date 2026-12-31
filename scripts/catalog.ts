@@ -58,6 +58,7 @@ export function githubCatalogEntry(value: unknown, packageName?: string) {
     stars: r.stargazers_count,
     updated: r.pushed_at,
     archived: r.archived,
+    fork: r.fork,
     topics: r.topics,
     license: r.license?.spdx_id ?? null,
     language: r.language,

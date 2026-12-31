@@ -11,7 +11,7 @@ import {
 } from "../scripts/github-metadata"
 import { archiveSnapshot, type ArchiveRecord } from "../scripts/package-archives"
 
-function repository(id: number, name: string) {
+function repository(id: number, name: string, isFork = false) {
   return {
     databaseId: id,
     nameWithOwner: name,
@@ -20,6 +20,7 @@ function repository(id: number, name: string) {
     stargazerCount: 7,
     pushedAt: "2026-03-04T05:06:07Z",
     isArchived: true,
+    isFork,
     owner: { __typename: "Organization" },
     primaryLanguage: { name: "Emacs Lisp" },
     licenseInfo: { spdxId: "GPL-3.0" },
@@ -79,7 +80,9 @@ test("looks repositories up in batches of 50 and keeps the requested name of a r
   expect(lookupGithubMetadata(names, query)).toHaveLength(51)
   expect(query.mock.calls.map(([text]) => requested(text).length)).toEqual([50, 1])
   expect(
-    lookupGithubMetadata(["former/old"], () => ({ data: { r0: repository(9, "Owner/New") } })),
+    lookupGithubMetadata(["former/old"], () => ({
+      data: { r0: repository(9, "Owner/New", true) },
+    })),
   ).toEqual([
     {
       repository: "former/old",
@@ -91,6 +94,7 @@ test("looks repositories up in batches of 50 and keeps the requested name of a r
         stars: 7,
         updated: "2026-03-04T05:06:07Z",
         archived: true,
+        fork: true,
         topics: ["completion"],
         license: "GPL-3.0",
         language: "Emacs Lisp",

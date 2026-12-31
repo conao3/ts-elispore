@@ -66,6 +66,7 @@ export const entrySchema = z.object({
   stars: z.int().nonnegative().optional(),
   updated: z.iso.datetime().optional(),
   archived: z.boolean().optional(),
+  fork: z.boolean().optional(),
   topics: z.array(z.string()),
   license: z.string().nullable(),
   language: z.string().nullable().default(null),

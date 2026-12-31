@@ -217,10 +217,12 @@ export function PackageRow({
                 </dd>
               </>
             )}
-            {entry.archived && (
+            {(entry.archived || entry.fork) && (
               <>
                 <dt>Status</dt>
-                <dd className="archived">Archived</dd>
+                <dd className={entry.archived ? "archived" : undefined}>
+                  {[entry.archived && "Archived", entry.fork && "Fork"].filter(Boolean).join(", ")}
+                </dd>
               </>
             )}
           </dl>

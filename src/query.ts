@@ -10,6 +10,7 @@ const supported = new Set([
   "topic",
   "license",
   "archived",
+  "fork",
   "pushed",
   "stars",
   "language",
@@ -143,6 +144,8 @@ export function parseQuery(value: string): Filter[] {
     if (!tokenValue.trim()) throw new Error(`Enter a value for ${key}:.`)
     if (key === "archived" && !["true", "false"].includes(tokenValue))
       throw new Error("Use archived:true or archived:false.")
+    if (key === "fork" && !["true", "false"].includes(tokenValue))
+      throw new Error("Use fork:true or fork:false.")
     if (key === "source" && !sourceSchema.safeParse(tokenValue).success)
       throw new Error(`Use a valid source: ${sourceSchema.options.join(", ")}.`)
     if (key === "package" && !packageNameSchema.safeParse(tokenValue).success)
@@ -244,6 +247,9 @@ function matchFilters(filters: Filter[]): (entry: Entry) => boolean {
       }
       case "archived":
         match = (entry) => (entry.archived ?? false) === (value === "true")
+        break
+      case "fork":
+        match = (entry) => (entry.fork ?? false) === (value === "true")
         break
       case "pushed": {
         const predicate = comparisonPredicate(value, parseDate)

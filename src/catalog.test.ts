@@ -45,9 +45,13 @@ test("matches MELPA package names in free-text search without changing repo qual
   expect(searchEntries([imported], "repo:package-alias", "stars")).toEqual([])
 })
 
-test("applies and removes explicit archived filtering", () => {
+test("applies and removes explicit archived and fork filtering", () => {
   expect(searchEntries([{ ...entry, archived: true }], "archived:false", "stars")).toEqual([])
   expect(searchEntries([{ ...entry, archived: true }], "", "stars")).toHaveLength(1)
+  expect(searchEntries([{ ...entry, fork: true }], "-fork:true", "stars")).toEqual([])
+  expect(searchEntries([{ ...entry, fork: true }], "fork:false", "stars")).toEqual([])
+  expect(searchEntries([{ ...entry, fork: true }], "fork:true", "stars")).toHaveLength(1)
+  expect(searchEntries([{ ...entry, fork: true }], "", "stars")).toHaveLength(1)
 })
 
 test("keeps existing terms while adding an owner only once", () => {
@@ -140,6 +144,7 @@ test("rejects malformed and unknown qualifiers", () => {
     "unknown:x",
     "stars:lots",
     "archived:yes",
+    "fork:yes",
     "pushed:yesterday",
   ])
     expect(() => parseQuery(query)).toThrow()
