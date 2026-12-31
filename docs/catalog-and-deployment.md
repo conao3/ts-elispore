@@ -26,14 +26,17 @@ Only GitHub discovery and repository metadata use GitHub CLI credentials.
 GitHub repositories that the archives name. The same command refreshes it with batched GraphQL
 requests of 50 repositories. The workflow does so every Monday and on manual dispatch with
 `checks: update`/`all`; its daily runs set `ELISPORE_GITHUB_METADATA=skip` to keep commits small.
+The same Monday and manual runs refresh the package checks and the texts of the package pages.
 
 The development server and production build combine those snapshots with the verified Lisp
 directories of the recipes in `examples/melpa/`. The build writes the combined
 catalog to `dist/catalog.json` for external readers, without changing the discovery snapshot. The
 search page reads `dist/assets/catalog-search-<hash>.json` and `dist/assets/checks-search-<hash>.json`,
-compact forms of the catalog and of `public/checks.json` that are named after the first eight hex
-digits of their SHA-256 and cached as immutable. Their formats are internal to the site and can
-change with any build. The merge needs no network or GitHub credentials and can also be run directly:
+compact forms of the catalog and of `public/checks.json`, and requests the checked versions in
+`dist/assets/checks-versions-<hash>.json` when a row is about to open. The files are named after the
+first eight hex digits of their SHA-256 and cached as immutable. Their formats are internal to the
+site and can change with any build. Entry names are unique in the catalog, and the build stops at a
+duplicate. The merge needs no network or GitHub credentials and can also be run directly:
 
 ```sh
 nix develop --command node scripts/catalog-import.ts /path/to/catalog.json
@@ -142,7 +145,7 @@ The `Deploy tools site` workflow (`.github/workflows/deploy-tools.yml`) runs in 
 gh workflow run deploy-tools.yml -R conao3/ts-elispore --ref master
 ```
 
-`pnpm run details` refreshes the package texts in `examples/package-details.jsonl.gz`. It downloads about 1,300 packages and takes about a minute.
+`nix develop --command pnpm run details` refreshes the package texts in `examples/package-details.jsonl.gz`. It downloads about 1,300 packages without credentials, reads them with the Rust checker of the Nix shell and takes about a minute. The `Refresh metadata` workflow runs it every Monday and on manual dispatch with `checks: update`/`all`, and commits the file with the other snapshots. A package whose source a run cannot read keeps its committed text.
 
 Cloudflare Worker `elispore` serves `elispore.conao3.com` from `redirect/wrangler.jsonc`. `redirect/public/_redirects` returns permanent 301 redirects to `https://s.conao3.com/tools/elispore/` while preserving the path and query string. Workers Builds watches the `deploy` branch with root directory `/redirect`, empty build command and deploy command `npx wrangler deploy`; the `Deploy` workflow (`.github/workflows/deploy.yml`) pushes the target commit to that branch.
 
@@ -152,4 +155,15 @@ gh workflow run deploy.yml -R conao3/ts-elispore --ref master
 
 ### Local deployment
 
-For a local deployment, set `CLOUDFLARE_API_TOKEN` to a token that can deploy Workers and run `nix develop --command pnpm run build:tools`, then `nix develop --command pnpm exec wrangler deploy -c wrangler.tools.jsonc`. Always pass `-c`: without it, Wrangler reads the root `wrangler.jsonc` and replaces the redirects on `elispore.conao3.com`. Add `--dry-run` to validate the deployment without publishing.
+For a local deployment, set `CLOUDFLARE_API_TOKEN` to a token that can deploy Workers and run `nix develop --command pnpm run build:tools`, then `nix develop --command pnpm exec wrangler deploy -c wrangler.tools.jsonc`. Always pass `-c`, since the repository root has no Wrangler configuration; `redirect/wrangler.jsonc` configures the redirects. Add `--dry-run` to validate the deployment without publishing.
+
+### Browser tests
+
+`test/browser.mjs` serves `dist-tools/` at `/tools/elispore/` with the redirects, 404 page and `_headers` of the Worker, and runs Chromium against it:
+
+```sh
+nix develop --command pnpm run build:tools
+nix develop .#browser --command node test/browser.mjs
+```
+
+It writes screenshots to `.claude-dev/scratch/`. An origin as the argument, such as `https://s.conao3.com`, runs the tests that need no control over the server against that host.

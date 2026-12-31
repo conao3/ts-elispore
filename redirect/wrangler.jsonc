@@ -1,7 +1,8 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
-  // The same Worker as ../wrangler.jsonc: deploying this replaces the site on
-  // elispore.conao3.com with redirects. No workflow uses it.
+  // Redirects from elispore.conao3.com to https://s.conao3.com/tools/elispore/,
+  // which ../wrangler.tools.jsonc serves. Workers Builds deploys this directory
+  // from the `deploy` branch.
   "name": "elispore",
   "account_id": "31d70a83a3750c0fd66140fe200f2f29",
   "compatibility_date": "2026-11-13",

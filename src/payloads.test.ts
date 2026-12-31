@@ -7,6 +7,7 @@ import {
   allSources,
   catalogSchema,
   encodeSearchCatalog,
+  inferredPackageName,
   isArchiveSource,
   isGithubRepository,
   isPackageName,
@@ -15,6 +16,8 @@ import {
   searchCatalogVersion,
   type Catalog,
   type Entry,
+  type SearchCatalog,
+  type SearchEntry,
 } from "./catalog"
 import { deriveCategories, deriveLicenseOptions, deriveSourceOptions } from "./categories"
 import {
@@ -22,9 +25,11 @@ import {
   checkPackages,
   checkScore,
   checksSchema,
+  encodeCheckVersions,
   encodeSearchChecks,
   entryChecks,
   needsGithubRepositoryCheck,
+  parseCheckVersions,
   parseChecksPayload,
   parseSearchChecksPayload,
   type Checks,
@@ -128,7 +133,7 @@ const withoutSources = ({ id, title, description, level }: Checks["rules"][numbe
 })
 
 /** The catalog that the search page has after it parsed the payload of `source`. */
-function searchable(source: Catalog): Catalog {
+function searchable(source: SearchCatalog): SearchCatalog {
   const payload: unknown = JSON.parse(JSON.stringify(encodeSearchCatalog(source)))
   return parseSearchCatalogPayload(payload)
 }
@@ -140,48 +145,68 @@ describe("search catalog payload", () => {
       sources: ["melpa"],
       entries: [
         {
-          id: 1,
           name: "minad/vertico",
           description: "Vertical completion",
           stars: 1896,
-          updated: "2026-10-11T00:00:00Z",
+          updated: "2026-10-11",
           topics: ["completion"],
           license: "GPL-3.0",
-          language: "Emacs Lisp",
-          packageName: "vertico",
           sources: ["github", "melpa"],
           archives: [
-            {
-              name: "vertico",
-              source: "melpa",
-              gitUrl: "ssh://git@github.com/minad/vertico.git",
-            },
-            { name: "vertico", source: "gnu-elpa", unbuilt: true, gitUrl: null },
+            { gitUrl: "ssh://git@github.com/minad/vertico.git" },
+            { source: "gnu-elpa", unbuilt: true, gitUrl: null },
           ],
-          melpaRecipes: [{ name: "vertico", branch: "main", lispDir: "" }],
+          melpaRecipes: [{ branch: "main", lispDir: "" }],
         },
-        expect.objectContaining({ name: "ada-mode", url: entry.url, license: null }),
+        expect.objectContaining({ name: "ada-mode", url: entry.url, packageName: "vertico" }),
       ],
     })
   })
 
   it("restores defaults, and tells an absent Git URL from the URL of the entry", () => {
-    const { archived: _, fork: __, ownerType: ___, ...rest } = entry
+    const { id: _, archived: __, fork: ___, ownerType: ____, packageName: _____, ...rest } = entry
     const archives: Entry["archives"] = [
       { name: "same", source: "melpa", version: "1", gitUrl: entry.url },
       { name: "other", source: "melpa", version: "1", gitUrl: `${entry.url}/` },
       { name: "none", source: "nongnu-elpa" },
     ]
-    const organization: Entry = { ...entry, id: 3, archived: true, fork: true }
-    organization.ownerType = "Organization"
-    organization.melpaRecipes = [{ name: "vertico", fetcher: "git" }]
-    delete organization.archives
-    const parsed = searchable({ ...catalog, entries: [{ ...entry, archives }, organization] })
+    const organization: SearchEntry = {
+      name: "org/monorepo.el",
+      description: "",
+      url: "https://github.com/org/monorepo.el",
+      updated: "2026-10-11",
+      archived: true,
+      fork: true,
+      topics: [],
+      license: null,
+      language: null,
+      ownerType: "Organization",
+      packageName: "Mono",
+      melpaRecipes: [
+        { name: "Mono", fetcher: "git" },
+        { name: "mono", fetcher: "github" },
+        { name: "monorepo", fetcher: "github" },
+      ],
+      sources: ["melpa"],
+    }
+    const unlisted: SearchEntry = {
+      name: "bare",
+      description: "",
+      url: "https://example.org/bare",
+      topics: [],
+      license: null,
+      language: "Python",
+    }
+    const parsed = searchable({
+      ...catalog,
+      entries: [{ ...entry, archives }, organization, unlisted],
+    })
     expect(parsed).toStrictEqual({
       ...catalog,
       entries: [
         {
           ...rest,
+          updated: "2026-10-11",
           archives: [
             { name: "same", source: "melpa", version: searchCatalogVersion, gitUrl: entry.url },
             {
@@ -195,6 +220,7 @@ describe("search catalog payload", () => {
           melpaRecipes: [{ name: "vertico", fetcher: "github", branch: "main", lispDir: "" }],
         },
         organization,
+        unlisted,
       ],
     })
     expect(searchable(parsed)).toStrictEqual(parsed)
@@ -203,9 +229,6 @@ describe("search catalog payload", () => {
   const wire = encodeSearchCatalog(catalog)
   const [wireEntry] = wire.entries
   const invalidEntries: Record<string, unknown>[] = [
-    { id: 1.5 },
-    { id: "1" },
-    { id: 2 ** 53 },
     { name: "a b" },
     { name: "a/b/c" },
     { name: "ada-mode" },
@@ -216,23 +239,26 @@ describe("search catalog payload", () => {
     { stars: -1 },
     { stars: 0.5 },
     { stars: null },
-    { updated: "2026-10-11" },
-    { updated: "2026-02-30T00:00:00Z" },
-    { updated: "2026-10-11T00:00:00+09:00" },
+    { updated: "2026-10-11T00:00:00Z" },
+    { updated: "2026-02-30" },
+    { updated: "2026-10" },
+    { updated: "" },
     { archived: false },
     { archived: "true" },
     { fork: 1 },
     { topics: [1] },
-    { topics: undefined },
-    { license: undefined },
-    { language: undefined },
+    { topics: null },
+    { license: null },
     { language: 1 },
     { ownerType: "Bot" },
     { packageName: "a b" },
     { sources: ["elpa"] },
+    { sources: "melpa" },
     { archives: {} },
     { archives: [{ name: "a b", source: "melpa" }] },
     { archives: [{ name: "a", source: "github" }] },
+    { archives: [{ name: null }] },
+    { archives: [{ source: null }] },
     { archives: [{ name: "a", source: "melpa", unbuilt: false }] },
     { archives: [{ name: "a", source: "melpa", gitUrl: "" }] },
     { archives: [{ name: "a", source: "melpa", gitUrl: "https://git@example.org/a" }] },
@@ -259,11 +285,21 @@ describe("search catalog payload", () => {
   ])("rejects an invalid catalog (%#)", (payload: unknown) => {
     expect(() => parseSearchCatalogPayload(payload)).toThrow(/^Invalid /)
   })
+
+  it("requires unique entry names", () => {
+    const duplicate = { ...entry, id: 2 }
+    expect(() => encodeSearchCatalog({ ...catalog, entries: [entry, duplicate] })).toThrow(
+      "Invalid duplicate entry name",
+    )
+  })
 })
 
 /** The fields that the search page reads, with its defaults. */
-const shown = (item: Entry) => ({
+const shown = (item: SearchEntry & { id?: number }) => ({
   ...item,
+  id: undefined,
+  updated: item.updated?.slice(0, 10),
+  packageName: inferredPackageName(item),
   archived: item.archived ?? false,
   fork: item.fork ?? false,
   ownerType: item.ownerType === "Organization" ? item.ownerType : undefined,
@@ -280,7 +316,7 @@ const shown = (item: Entry) => ({
     lispDir,
   })),
 })
-const derivedPackages = (item: Entry) => {
+const derivedPackages = (item: SearchEntry) => {
   const names = packageNames(item)
   return {
     needsRepository: needsGithubRepositoryCheck(item),
@@ -296,10 +332,17 @@ const derivedPackages = (item: Entry) => {
     ),
   }
 }
-const derivedChecks = (item: Entry, checks: SearchChecks) => {
+const derivedChecks = (item: SearchEntry, checks: SearchChecks) => {
   const packages = entryChecks(item, checks)
   return {
-    packages,
+    packages: packages.map(({ key, source, name, failed, skipped, error }) => [
+      key,
+      source,
+      name,
+      failed,
+      skipped ?? [],
+      error,
+    ]),
     score: checkScore(packages, checks.rules, packageNames(item).at(-1)),
     rules: packages.map((pkg) =>
       (["required", "advice"] as const).map((level) => {
@@ -354,10 +397,13 @@ describe("search payloads of the published data", () => {
     "2048-game",
     "vertico",
   ])("has the same results for %j", (query) => {
-    const ids = (entries: Entry[], sort: string) =>
-      searchEntries(entries, query, sort).map(({ id }) => id)
-    for (const sort of ["stars", "updated", "name"])
-      expect(ids(search.entries, sort)).toEqual(ids(publicCatalog.entries, sort))
+    const names = (entries: SearchEntry[], sort: string) =>
+      searchEntries(entries, query, sort).map(({ name }) => name)
+    const reversed = search.entries.toReversed()
+    for (const sort of ["stars", "updated", "name"]) {
+      expect(names(search.entries, sort)).toEqual(names(publicCatalog.entries, sort))
+      expect(names(reversed, sort)).toEqual(names(search.entries, sort))
+    }
     expect(checkPrefix(search.entries, parseQuery(query))).toEqual(
       checkPrefix(publicCatalog.entries, parseQuery(query)),
     )
@@ -371,7 +417,16 @@ describe("search payloads of the published data", () => {
   it("has the same check results, scores and rule lists for every package", () => {
     const payload: unknown = JSON.parse(JSON.stringify(encodeSearchChecks(publicChecks)))
     const searchChecks = parseSearchChecksPayload(payload)
-    expect(searchChecks.results).toEqual(publicChecks.results)
+    const versions: unknown = JSON.parse(JSON.stringify(encodeCheckVersions(publicChecks)))
+    expect(Object.keys(searchChecks.results)).toEqual(Object.keys(publicChecks.results))
+    expect(
+      Object.fromEntries(
+        Object.entries(parseCheckVersions(versions)).map(([key, version]) => [
+          key,
+          { version, ...searchChecks.results[key] },
+        ]),
+      ),
+    ).toEqual(publicChecks.results)
     expect(searchChecks.rules).toStrictEqual(publicChecks.rules.map(withoutSources))
     for (const [full, slim] of pairs)
       expect(derivedChecks(slim, searchChecks)).toEqual(derivedChecks(full, publicChecks))
@@ -382,27 +437,55 @@ describe("search checks payload", () => {
   const checks: Checks = checksSchema.parse(report)
   const wire = encodeSearchChecks(checks)
   const encode = (failed: string[]) =>
-    encodeSearchChecks({ ...checks, results: { a: { version: "1", failed, skipped: [] } } })
+    encodeSearchChecks({ ...checks, results: { a: { failed, skipped: [] } } })
 
-  it("refers to the rules by index and leaves out their sources", () => {
+  it("refers to the rules by index and leaves out their sources and the versions", () => {
     expect(wire).toStrictEqual({
       version: 7,
       generatedAt: report.generatedAt,
       rules: checks.rules.map(withoutSources),
+      skipped: [[1]],
       results: {
-        "melpa/a": { version: "1", failed: [0], skipped: [1] },
-        "melpa/b": { version: "", failed: [], error: "Timed out" },
+        "melpa/a": { failed: [0], skipped: 0 },
+        "melpa/b": { failed: [], error: "Timed out" },
       },
     })
-    expect(parseSearchChecksPayload(wire)).toStrictEqual({ ...checks, rules: wire.rules })
+    expect(parseSearchChecksPayload(wire)).toStrictEqual({
+      version: 7,
+      generatedAt: report.generatedAt,
+      rules: wire.rules,
+      results: {
+        "melpa/a": { failed: ["main-file"], skipped: ["advice"] },
+        "melpa/b": { failed: [], error: "Timed out" },
+      },
+    })
+  })
+
+  it("lists each distinct combination of skipped rules once", () => {
+    const skips = [["advice"], ["main-file", "advice"], [], ["advice"], ["main-file"]]
+    const results = Object.fromEntries(
+      skips.map((skipped, index) => [`melpa/${index}`, { failed: [], skipped }]),
+    )
+    const payload = encodeSearchChecks({ ...checks, results })
+    expect(payload.skipped).toEqual([[1], [0, 1], [0]])
+    expect(Object.values(payload.results).map(({ skipped }) => skipped)).toEqual([
+      0,
+      1,
+      undefined,
+      0,
+      2,
+    ])
+    expect(
+      Object.values(parseSearchChecksPayload(payload).results).map(({ skipped }) => skipped ?? []),
+    ).toEqual(skips)
   })
 
   it("leaves out an empty list of skipped rules and rejects unknown rules", () => {
-    expect(encode(["advice"]).results).toStrictEqual({ a: { version: "1", failed: [1] } })
+    expect(encode(["advice"]).results).toStrictEqual({ a: { failed: [1] } })
     expect(() => encode(["unknown"])).toThrow(/^Invalid /)
   })
 
-  const result = { version: "1", failed: [0] }
+  const result = { failed: [0] }
   const [wireRule] = wire.rules
   it.each([
     null,
@@ -414,15 +497,30 @@ describe("search checks payload", () => {
     { ...wire, rules: [{ ...wireRule, level: "optional" }], results: {} },
     { ...wire, results: [] },
     { ...wire, results: { a: null } },
-    { ...wire, results: { a: { ...result, version: 1 } } },
     { ...wire, results: { a: { ...result, error: null } } },
+    { ...wire, skipped: undefined },
+    { ...wire, skipped: [1] },
+    { ...wire, skipped: [[2]] },
     ...[2, -1, 0.5, "0", "main-file", null].flatMap((index) => [
       { ...wire, results: { a: { ...result, failed: [index] } } },
-      { ...wire, results: { a: { ...result, skipped: [index] } } },
+      { ...wire, results: { a: { ...result, skipped: index } } },
     ]),
+    { ...wire, results: { a: { ...result, skipped: [0] } } },
   ])("rejects an invalid report (%#)", (payload: unknown) => {
     expect(() => parseSearchChecksPayload({ ...wire, results: { a: result } })).not.toThrow()
     expect(() => parseSearchChecksPayload(payload)).toThrow(/^Invalid /)
+  })
+})
+
+describe("checked versions payload", () => {
+  it("has the version of every package, including an empty one", () => {
+    const versions = encodeCheckVersions(checksSchema.parse(report))
+    expect(versions).toStrictEqual({ "melpa/a": "1", "melpa/b": "" })
+    expect(parseCheckVersions(versions)).toStrictEqual(versions)
+  })
+
+  it.each([null, [], { "melpa/a": 1 }, { "melpa/a": null }])("rejects %j", (payload: unknown) => {
+    expect(() => parseCheckVersions(payload)).toThrow(/^Invalid /)
   })
 })
 

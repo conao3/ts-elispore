@@ -216,12 +216,17 @@ test("escapes /about/ HTML once, escapes < in JSON-LD, and asserts all 6 head re
   )
   const indexHtml = readFileSync(fileURLToPath(new URL("../index.html", import.meta.url)), "utf8")
   const preloads = ["catalog-search-a", "checks-search-b"]
-    .map((name) => `<link rel="preload" href="/assets/${name}.json" as="fetch" crossorigin>`)
+    .map(
+      (name) =>
+        `<link rel="preload" href="/assets/${name}.json" as="fetch" crossorigin fetchpriority="low">`,
+    )
     .join("\n")
+  const versions = '<meta name="elispore-checks-versions" content="/assets/checks-versions-c.json">'
   const module = '<script type="module" crossorigin src="/assets/index-a.js"></script>'
   const builtHtml = indexHtml.replace(
     "</head>",
-    () => `${preloads}\n${module}\n<link rel="modulepreload" href="/assets/b.js">\n</head>`,
+    () =>
+      `${preloads}\n${versions}\n${module}\n<link rel="modulepreload" href="/assets/b.js">\n</head>`,
   )
   const aboutHtml = buildAboutHtml(builtHtml, {
     kind: "app",
@@ -237,7 +242,8 @@ test("escapes /about/ HTML once, escapes < in JSON-LD, and asserts all 6 head re
   const staticHtml = buildAboutHtml(builtHtml, { kind: "static" })
   expect(staticHtml).toContain('content="About Elispore &amp; Package Checks"')
   expect(staticHtml).not.toMatch(/as="fetch"|modulepreload|\/assets\//)
-  for (const html of [aboutHtml, staticHtml]) expect(html).not.toContain("preconnect")
+  for (const html of [aboutHtml, staticHtml])
+    expect(html).not.toMatch(/preconnect|checks-versions|fetchpriority/)
   expect(() => buildAboutHtml(indexHtml, { kind: "static" })).toThrow(
     /Expected 2 search data preload/,
   )

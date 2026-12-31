@@ -1,14 +1,14 @@
 <p align="center"><img src="docs/assets/banner.png" alt="elispore: search Emacs packages across MELPA, GNU ELPA, NonGNU ELPA, and GitHub" width="880"></p>
 <p align="center"><strong>Search Emacs packages across MELPA, GNU ELPA, NonGNU ELPA, and GitHub</strong></p>
 <p align="center"><a href="https://github.com/conao3/ts-elispore/actions/workflows/ci.yml"><img src="https://github.com/conao3/ts-elispore/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/conao3/ts-elispore" alt="License: Apache-2.0"></a> <a href="flake.nix"><img src="https://img.shields.io/badge/Node.js-26-blue" alt="Node.js 26"></a> <a href="https://github.com/conao3/ts-elispore/stargazers"><img src="https://img.shields.io/github/stars/conao3/ts-elispore?style=flat" alt="GitHub stars"></a></p>
-<p align="center"><a href="https://elispore.conao3.com">Site</a> | <a href="#quick-start">Quick start</a> | <a href="#search-and-checker">Search and checker</a> | <a href="#documentation">Documentation</a> | <a href="#license">License</a></p>
+<p align="center"><a href="https://s.conao3.com/tools/elispore/">Site</a> | <a href="#quick-start">Quick start</a> | <a href="#search-and-checker">Search and checker</a> | <a href="#documentation">Documentation</a> | <a href="#license">License</a></p>
 <h1>elispore</h1>
 
-Emacs Lisp shares a single global symbol namespace, so package authors otherwise check MELPA, GNU ELPA, NonGNU ELPA, and GitHub by hand for prefix collisions and packaging rule violations. `elispore` indexes all four sources into one searchable catalog at [elispore.conao3.com](https://elispore.conao3.com) (also served at [s.conao3.com/tools/elispore/](https://s.conao3.com/tools/elispore/)) and pairs it with a Rust package checker backed by a Lean 4 policy.
+Emacs Lisp shares a single global symbol namespace, so package authors otherwise check MELPA, GNU ELPA, NonGNU ELPA, and GitHub by hand for prefix collisions and packaging rule violations. `elispore` indexes all four sources into one searchable catalog at [s.conao3.com/tools/elispore/](https://s.conao3.com/tools/elispore/) and pairs it with a Rust package checker backed by a Lean 4 policy.
 
 ## Quick start
 
-Search the live catalog online at [elispore.conao3.com](https://elispore.conao3.com), or run the standalone Rust checker (`elispore-check`) in one command:
+Search the live catalog online at [s.conao3.com/tools/elispore/](https://s.conao3.com/tools/elispore/), or run the standalone Rust checker (`elispore-check`) in one command:
 
 ```bash
 nix run .#checker -- --source melpa --only leaf --output /tmp/checks.json

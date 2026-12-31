@@ -12,6 +12,7 @@ import {
   isPopular,
   isSubstantial,
   packageDetailsSchema,
+  type Extracted,
   type PackageDetails,
 } from "../src/package-details.ts"
 import { publishedCatalog } from "./catalog-import.ts"
@@ -114,6 +115,27 @@ export function candidates(
   })
 }
 
+/**
+ * The packages with a page, by name. A published page stays when its package falls below a
+ * threshold, and it keeps its text when this run could not read the source of the package.
+ */
+export function detailPages(
+  popular: Candidate[],
+  extracted: Record<string, Extracted>,
+  published: PackageDetails[],
+): PackageDetails[] {
+  const previous = new Map(published.map((page) => [page.name, page]))
+  return popular
+    .flatMap((pkg) => {
+      const known = previous.get(pkg.name)
+      const source = extracted[`${pkg.source}/${pkg.name}`]
+      if (!source) return known ? [known] : []
+      if (!known && !isSubstantial(source)) return []
+      return [packageDetailsSchema.parse({ ...pkg, ...source })]
+    })
+    .toSorted((a, b) => (a.name < b.name ? -1 : 1))
+}
+
 export function readPackageDetails(root: string): PackageDetails[] {
   return gunzipSync(readFileSync(join(root, detailsSnapshot)))
     .toString("utf8")
@@ -138,11 +160,9 @@ async function refresh(root: string) {
     },
     z.record(z.string(), z.int().nonnegative()).parse(counts),
   )
-  // A published page stays when its package later falls below a threshold.
-  const published = new Set(
-    existsSync(join(root, detailsSnapshot)) ? readPackageDetails(root).map(({ name }) => name) : [],
-  )
-  const popular = all.filter((pkg) => published.has(pkg.name) || isPopular(pkg))
+  const published = existsSync(join(root, detailsSnapshot)) ? readPackageDetails(root) : []
+  const publishedNames = new Set(published.map(({ name }) => name))
+  const popular = all.filter((pkg) => publishedNames.has(pkg.name) || isPopular(pkg))
   const target = join(root, "checker/target")
   mkdirSync(target, { recursive: true })
   const output = join(target, "details.json")
@@ -166,14 +186,11 @@ async function refresh(root: string) {
   const extracted = z
     .record(z.string(), extractedSchema)
     .parse(JSON.parse(readFileSync(output, "utf8")))
-  const pages = popular.flatMap((pkg) => {
-    const source = extracted[`${pkg.source}/${pkg.name}`]
-    if (!source || !(published.has(pkg.name) || isSubstantial(source))) return []
-    return [packageDetailsSchema.parse({ ...pkg, ...source })]
-  })
-  pages.sort((a, b) => (a.name < b.name ? -1 : 1))
-  const missing = [...published].filter((name) => !pages.some((page) => page.name === name))
-  if (missing.length) console.warn(`Pages without a source: ${missing.join(", ")}`)
+  const pages = detailPages(popular, extracted, published)
+  const names = new Set(pages.map(({ name }) => name))
+  const missing = [...publishedNames].filter((name) => !names.has(name))
+  if (missing.length)
+    console.warn(`Published packages missing from the archives: ${missing.join(", ")}`)
   writeFileSync(
     join(root, detailsSnapshot),
     gzipSync(pages.map((page) => JSON.stringify(page)).join("\n") + "\n", { level: 9 }),

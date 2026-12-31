@@ -11,7 +11,8 @@ import {
   Tooltip,
   TooltipTrigger,
 } from "react-aria-components"
-import { sourceLabels, type Entry } from "../catalog-types"
+import { sourceLabels, type SearchEntry } from "../catalog-types"
+import { useCheckVersions } from "../check-versions"
 import type { PackageCheck, SearchChecks } from "../checks-data"
 import { Github } from "../footer"
 import { PackageChecks } from "../package-checks"
@@ -25,7 +26,7 @@ import {
 } from "../snippet"
 
 export function packagePageNames(
-  entry: Entry,
+  entry: SearchEntry,
   preferredPackage: string,
   hasPage: (name: string) => boolean = hasPackagePage,
 ): string[] {
@@ -53,7 +54,7 @@ export function PackageRowDetails({
   onSelectMethod,
   onTopic,
 }: {
-  entry: Entry
+  entry: SearchEntry
   github: boolean
   stars: string | undefined
   packages: PackageCheck[]
@@ -65,6 +66,7 @@ export function PackageRowDetails({
   onSelectMethod: (next: SnippetMethod) => void
   onTopic: (topic: string) => void
 }) {
+  const versions = useCheckVersions()
   const linkedPackages = useMemo(
     () => packagePageNames(entry, preferredPackage),
     [entry, preferredPackage],
@@ -286,7 +288,7 @@ export function PackageRowDetails({
           </DisclosurePanel>
         </Disclosure>
       </div>
-      {checks && <PackageChecks packages={packages} report={checks} />}
+      {checks && <PackageChecks packages={packages} report={checks} versions={versions} />}
     </>
   )
 }

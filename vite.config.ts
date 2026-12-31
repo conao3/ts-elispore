@@ -5,7 +5,13 @@ import { publishedCatalog } from "./scripts/catalog-import.ts"
 import { readPackageDetails } from "./scripts/package-details.ts"
 import { adsenseHead } from "./src/adsense.ts"
 import { catalogSchema, encodeSearchCatalog, parseSearchCatalogPayload } from "./src/catalog.ts"
-import { checksSchema, encodeSearchChecks, parseSearchChecksPayload } from "./src/checks.ts"
+import {
+  checksSchema,
+  encodeCheckVersions,
+  encodeSearchChecks,
+  parseCheckVersions,
+  parseSearchChecksPayload,
+} from "./src/checks.ts"
 import { catalogPackages } from "./src/package-details.ts"
 import { createHash } from "node:crypto"
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -129,6 +135,13 @@ export function buildAboutHtml(indexHtml: string, page: AboutPage): string {
     )
     updated = replaceExactCount(
       updated,
+      /\s*<meta\s+name="elispore-checks-versions"[^>]*>/g,
+      1,
+      "checked versions URL",
+      () => "",
+    )
+    updated = replaceExactCount(
+      updated,
       /<meta\s+property="og:(title|type|url|image|image:alt|description)"[^>]*>/g,
       Object.keys(aboutOpenGraph).length,
       "meta[property^=og:]",
@@ -179,11 +192,21 @@ function searchCatalog(published: string): string {
   return JSON.stringify(payload)
 }
 
+function publishedChecks(root: string) {
+  return checksSchema.parse(JSON.parse(readFileSync(join(root, "public/checks.json"), "utf8")))
+}
+
 /** The package checks of the search page, from the published report. */
 function searchChecks(root: string): string {
-  const report: unknown = JSON.parse(readFileSync(join(root, "public/checks.json"), "utf8"))
-  const payload = encodeSearchChecks(checksSchema.parse(report))
+  const payload = encodeSearchChecks(publishedChecks(root))
   parseSearchChecksPayload(payload)
+  return JSON.stringify(payload)
+}
+
+/** The checked versions, which the search page requests when a row opens. */
+function checksVersions(root: string): string {
+  const payload = encodeCheckVersions(publishedChecks(root))
+  parseCheckVersions(payload)
   return JSON.stringify(payload)
 }
 
@@ -224,12 +247,14 @@ function hashedAsset(name: string, source: string) {
 
 /**
  * Serve the catalog for external readers and the payloads of the search page. A build names the
- * payloads after their content and writes their URLs only into the preload links of `index.html`,
- * so browsers cache them as immutable without invalidating the main JavaScript chunk on refresh.
+ * payloads after their content and writes their URLs only into the head of `index.html`, so browsers
+ * cache them as immutable without invalidating the main JavaScript chunk on refresh. The payloads
+ * of the first render have preload links with a low priority, behind the prerendered page's own
+ * resources. The checked versions have only a meta element, since open rows alone request them.
  */
 function dataAssets(): Plugin {
   let root = ""
-  let urls = { catalogSearchUrl: "", checksSearchUrl: "" }
+  let urls = { catalogSearchUrl: "", checksSearchUrl: "", checksVersionsUrl: "" }
   let assets: { fileName: string; source: string }[] = []
   return {
     name: "elispore-data-assets",
@@ -238,6 +263,7 @@ function dataAssets(): Plugin {
       urls = {
         catalogSearchUrl: `${config.base}catalog-search.json`,
         checksSearchUrl: `${config.base}checks-search.json`,
+        checksVersionsUrl: `${config.base}checks-versions.json`,
       }
     },
     buildStart() {
@@ -246,10 +272,17 @@ function dataAssets(): Plugin {
       const published = publishedCatalog(root)
       const catalogSearch = hashedAsset("catalog-search", searchCatalog(published))
       const checksSearch = hashedAsset("checks-search", searchChecks(root))
-      assets = [{ fileName: "catalog.json", source: published }, catalogSearch, checksSearch]
+      const versions = hashedAsset("checks-versions", checksVersions(root))
+      assets = [
+        { fileName: "catalog.json", source: published },
+        catalogSearch,
+        checksSearch,
+        versions,
+      ]
       urls = {
         catalogSearchUrl: base + catalogSearch.fileName,
         checksSearchUrl: base + checksSearch.fileName,
+        checksVersionsUrl: base + versions.fileName,
       }
     },
     transformIndexHtml: () => [
@@ -260,6 +293,7 @@ function dataAssets(): Plugin {
           href: urls.catalogSearchUrl,
           as: "fetch",
           crossorigin: "anonymous",
+          fetchpriority: "low",
           "data-elispore": "catalog-search",
         },
         injectTo: "head" as const,
@@ -271,8 +305,14 @@ function dataAssets(): Plugin {
           href: urls.checksSearchUrl,
           as: "fetch",
           crossorigin: "anonymous",
+          fetchpriority: "low",
           "data-elispore": "checks-search",
         },
+        injectTo: "head" as const,
+      },
+      {
+        tag: "meta",
+        attrs: { name: "elispore-checks-versions", content: urls.checksVersionsUrl },
         injectTo: "head" as const,
       },
     ],
@@ -289,6 +329,7 @@ function dataAssets(): Plugin {
         [`${base}catalog.json`, catalog],
         [urls.catalogSearchUrl, () => cached("catalog-search", () => searchCatalog(catalog()))],
         [urls.checksSearchUrl, () => cached("checks-search", () => searchChecks(root))],
+        [urls.checksVersionsUrl, () => cached("checks-versions", () => checksVersions(root))],
       ])
       const invalidate = (filePath: string) => {
         if (isDataInputPath(root, filePath)) cache.clear()

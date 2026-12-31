@@ -10,12 +10,13 @@
   --border: #e7e2d9;
   --ink: #1c1b19;
   --muted: #6f6b63;
-  --accent: #c96442;
-  --accent-hover: #a84b2d;
+  --accent: #a84b2d;
+  --accent-hover: #8a3b21;
+  --on-accent: #fff;
   --header: #fbfaf7e8;
   --code: #1f1d1b;
   --warning: #a2651e;
-  --success: #2e7d4f;
+  --success: #2a7549;
   --success-subtle: #e8f3ec;
   --query-token: #0969da;
   --query-token-bg: #0969da18;
@@ -32,6 +33,7 @@
     --muted: #a19d94;
     --accent: #e08a6c;
     --accent-hover: #f1a68c;
+    --on-accent: #161514;
     --header: #161514e8;
     --code: #121110;
     --warning: #ddb16f;
@@ -183,6 +185,9 @@ header {
   color: var(--accent);
   font-size: 14px;
 }
+.header-link {
+  flex-shrink: 0;
+}
 .about-link:hover {
   background: var(--subtle);
 }
@@ -209,10 +214,29 @@ header {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-@media (max-width: 480px) {
-  .catalog-meta span:last-child {
-    display: none;
-  }
+.app-error {
+  max-width: 520px;
+  margin: auto;
+  padding: 64px 24px;
+  text-align: center;
+}
+.app-error h1 {
+  margin: 0;
+  font-size: 22px;
+}
+.app-error p {
+  margin: 8px 0 20px;
+  color: var(--muted);
+}
+.app-error button {
+  padding: 10px 20px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 500;
+}
+.app-error button:hover {
+  background: var(--accent-hover);
 }
 .source-link:hover,
 .icon-button:hover {
@@ -911,7 +935,7 @@ code {
 }
 .show-results {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   padding: 12px;
   border-radius: 8px;
   width: 100%;
@@ -1041,6 +1065,47 @@ code {
   }
   .sheet-content .category {
     height: 40px;
+  }
+}
+@media (max-width: 480px) {
+  .catalog-meta {
+    display: none;
+  }
+  .brand-group {
+    margin-right: auto;
+  }
+}
+@media (max-width: 440px) {
+  .header-inner {
+    padding: 0 12px;
+    gap: 6px;
+  }
+  .brand-group {
+    flex-shrink: 1;
+  }
+  .brand {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    gap: 6px;
+    font-size: 18px;
+  }
+  .header-link,
+  .about-link {
+    padding: 7px 8px;
+    font-size: 14px;
+  }
+  .about-link {
+    position: relative;
+  }
+  /* Hidden visually only, so that the link keeps its accessible name. */
+  .about-link-extra {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 .expanded > .package-checks {

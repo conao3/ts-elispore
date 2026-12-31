@@ -1,8 +1,9 @@
 import { memo, useMemo, useState } from "react"
 import { BookOpen, ChevronDown, CircleCheck, Star } from "lucide-react"
 import { Button, Disclosure, DisclosurePanel, Link } from "react-aria-components"
-import { isGithubRepository, type Entry } from "../catalog-types"
-import { checkScore, entryChecks, type SearchChecks } from "../checks-data"
+import { isGithubRepository, type SearchEntry } from "../catalog-types"
+import { loadCheckVersions } from "../check-versions"
+import { checkPackages, checkScore, entryChecks, type SearchChecks } from "../checks-data"
 import { preloadable } from "../preloadable"
 import { relativeTime } from "../presentation"
 import type { SnippetFormat, SnippetMethod } from "../snippet"
@@ -12,6 +13,46 @@ const PackageRowDetails = preloadable(() =>
 )
 export const preloadPackageDetails = PackageRowDetails.preload
 
+/** Preload what an open row needs, once the user points at a row or focuses it. */
+function prepareToOpen() {
+  preloadPackageDetails()
+  loadCheckVersions()
+}
+
+export type PackageRowProps = {
+  entry: SearchEntry
+  checks: SearchChecks | null
+  preferredPackage: string
+  opened: boolean
+  onToggleOpen: (name: string, open: boolean) => void
+  onOwner: (owner: string) => void
+  onTopic: (topic: string) => void
+}
+
+function sameRowChecks(entry: SearchEntry, a: SearchChecks | null, b: SearchChecks | null) {
+  if (a === b) return true
+  return (
+    a !== null &&
+    b !== null &&
+    a.rules === b.rules &&
+    a.generatedAt === b.generatedAt &&
+    checkPackages(entry).every(({ key }) => a.results[key] === b.results[key])
+  )
+}
+
+/** Whether a row shows the same content, given a report that has the results of more packages. */
+export function samePackageRow(a: PackageRowProps, b: PackageRowProps): boolean {
+  return (
+    a.entry === b.entry &&
+    a.preferredPackage === b.preferredPackage &&
+    a.opened === b.opened &&
+    a.onToggleOpen === b.onToggleOpen &&
+    a.onOwner === b.onOwner &&
+    a.onTopic === b.onTopic &&
+    sameRowChecks(b.entry, a.checks, b.checks)
+  )
+}
+
 export const PackageRow = memo(function PackageRow({
   entry,
   checks,
@@ -20,15 +61,7 @@ export const PackageRow = memo(function PackageRow({
   onToggleOpen,
   onOwner,
   onTopic,
-}: {
-  entry: Entry
-  checks: SearchChecks | null
-  preferredPackage: string
-  opened: boolean
-  onToggleOpen: (name: string, open: boolean) => void
-  onOwner: (owner: string) => void
-  onTopic: (topic: string) => void
-}) {
+}: PackageRowProps) {
   const [owner = "", name] = entry.name.split("/")
   const github = isGithubRepository(entry)
   const stars = entry.stars?.toLocaleString("en")
@@ -48,8 +81,8 @@ export const PackageRow = memo(function PackageRow({
     >
       <div
         className="package-row"
-        onPointerEnter={preloadPackageDetails}
-        onFocus={preloadPackageDetails}
+        onPointerEnter={prepareToOpen}
+        onFocus={prepareToOpen}
         onClick={(event) => {
           if (
             !(event.target instanceof Element && event.target.closest("a,button")) &&
@@ -156,4 +189,4 @@ export const PackageRow = memo(function PackageRow({
       </DisclosurePanel>
     </Disclosure>
   )
-})
+}, samePackageRow)

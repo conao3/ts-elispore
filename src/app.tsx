@@ -25,7 +25,7 @@ import {
   SelectValue,
 } from "react-aria-components"
 import { AdSlot } from "./ad-slot"
-import { parseSearchCatalogPayload, sourceLabels, type Entry } from "./catalog-types"
+import { parseSearchCatalogPayload, sourceLabels, type SearchEntry } from "./catalog-types"
 import {
   countCatalogTopics,
   deriveCategories,
@@ -54,6 +54,7 @@ import {
   setSelectedQualifiers,
 } from "./query"
 import { restoreQuerySelection, type QueryInputState } from "./query-input"
+import { reuseChecks, reuseEntries } from "./reuse"
 import { base, dataAssetUrl } from "./site"
 import { defaultQuery, isSortOrder, readSearchState, writeSearchState } from "./search-state"
 import { normalizeTopic } from "./topics"
@@ -130,9 +131,13 @@ function AboutPage({ aboutComponent: About }: { aboutComponent: ComponentType<Ab
 function SearchPage({ queryInput }: { queryInput: QueryInputState | null }) {
   const [catalogSearchUrl] = useState(() => dataAssetUrl("catalog-search"))
   const [checksSearchUrl] = useState(() => dataAssetUrl("checks-search"))
-  const [checksState] = useChecks(checksSearchUrl, parseSearchChecksPayload)
   const [initialSnapshot] = useState(readInitialSnapshot)
-  const [entries, setEntries] = useState<Entry[]>([]),
+  const parseSearchChecks = useCallback(
+    (value: unknown) => reuseChecks(initialSnapshot?.checks, parseSearchChecksPayload(value)),
+    [initialSnapshot],
+  )
+  const [checksState] = useChecks(checksSearchUrl, parseSearchChecks)
+  const [entries, setEntries] = useState<SearchEntry[]>([]),
     [date, setDate] = useState(""),
     [loading, setLoading] = useState(true),
     [loadError, setLoadError] = useState(false),
@@ -213,7 +218,7 @@ function SearchPage({ queryInput }: { queryInput: QueryInputState | null }) {
       .then((value: unknown) => {
         if (controller.signal.aborted) return
         const catalog = parseSearchCatalogPayload(value)
-        setEntries(catalog.entries)
+        setEntries(reuseEntries(initialSnapshot?.entries ?? [], catalog.entries))
         setDate(catalog.generatedAt)
       })
       .catch(() => {
@@ -223,7 +228,7 @@ function SearchPage({ queryInput }: { queryInput: QueryInputState | null }) {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [catalogSearchUrl, reload])
+  }, [catalogSearchUrl, initialSnapshot, reload])
 
   useEffect(() => {
     setLimit(initialPageLimit)
@@ -231,7 +236,13 @@ function SearchPage({ queryInput }: { queryInput: QueryInputState | null }) {
 
   useEffect(() => {
     const url = writeSearchState(new URL(location.href), { query, sort, open: openNames })
-    if (url.href !== location.href) history.replaceState(history.state, "", url)
+    const target = url.pathname + url.search + url.hash
+    if (target === location.pathname + location.search + location.hash) return
+    try {
+      history.replaceState(history.state, "", target)
+    } catch {
+      // Browsers limit the rate of history updates. The next change writes the whole state again.
+    }
   }, [query, sort, openNames])
 
   useEffect(() => {
@@ -610,7 +621,7 @@ function SearchPage({ queryInput }: { queryInput: QueryInputState | null }) {
                 <div id="results">
                   {displayedEntries.map((entry) => (
                     <PackageRow
-                      key={entry.id}
+                      key={entry.name}
                       entry={entry}
                       checks={effectiveChecks}
                       preferredPackage={matchingPackage(entry, state.filters)}

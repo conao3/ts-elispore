@@ -2,17 +2,14 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vite-plus/test"
 import { About } from "./about"
 import type { Source } from "./catalog"
+import type { CheckVersionsState } from "./check-versions"
 import { checksSchema, type PackageCheck } from "./checks"
 import { PackageChecks } from "./package-checks"
 
-function makePackageCheck(
-  source: Source,
-  name: string,
-  version: string,
-  failed: string[] = [],
-): PackageCheck {
-  return { key: `${source}/${name}`, source, name, version, failed }
+function makePackageCheck(source: Source, name: string, failed: string[] = []): PackageCheck {
+  return { key: `${source}/${name}`, source, name, failed }
 }
+const ready: CheckVersionsState = { status: "ready", data: {} }
 
 const report = checksSchema.parse({
   version: 7,
@@ -52,12 +49,12 @@ const report = checksSchema.parse({
 describe("PackageChecks rendering", () => {
   it("disambiguates column headers and deduplicates sources when one repository has multiple MELPA packages", () => {
     const failingPackages: PackageCheck[] = [
-      makePackageCheck("melpa", "annotation", "20261201.1", ["footer"]),
-      makePackageCheck("melpa", "eri", "20261201.1"),
-      makePackageCheck("melpa", "agda2-mode", "20261201.1"),
+      makePackageCheck("melpa", "annotation", ["footer"]),
+      makePackageCheck("melpa", "eri"),
+      makePackageCheck("melpa", "agda2-mode"),
     ]
     const failingHtml = renderToStaticMarkup(
-      <PackageChecks packages={failingPackages} report={report} />,
+      <PackageChecks packages={failingPackages} report={report} versions={ready} />,
     )
     expect(failingHtml).toContain("MELPA (annotation)")
     expect(failingHtml).toContain("MELPA (eri)")
@@ -65,7 +62,7 @@ describe("PackageChecks rendering", () => {
 
     const passingPackages = failingPackages.map((pkg) => ({ ...pkg, failed: [] }))
     const passingHtml = renderToStaticMarkup(
-      <PackageChecks packages={passingPackages} report={report} />,
+      <PackageChecks packages={passingPackages} report={report} versions={ready} />,
     )
     expect(passingHtml).toContain("Checked in MELPA / no melpazoid advice")
     expect(passingHtml).not.toContain("MELPA and MELPA")
@@ -73,13 +70,33 @@ describe("PackageChecks rendering", () => {
 
   it("formats three-archive all-pass summary with English list conjunction", () => {
     const packages: PackageCheck[] = [
-      makePackageCheck("melpa", "vertico", "1.9"),
-      makePackageCheck("gnu-elpa", "vertico", "1.9"),
-      makePackageCheck("nongnu-elpa", "vertico", "1.9", ["mz-sample-advice"]),
+      makePackageCheck("melpa", "vertico"),
+      makePackageCheck("gnu-elpa", "vertico"),
+      makePackageCheck("nongnu-elpa", "vertico", ["mz-sample-advice"]),
     ]
-    const html = renderToStaticMarkup(<PackageChecks packages={packages} report={report} />)
+    const html = renderToStaticMarkup(
+      <PackageChecks packages={packages} report={report} versions={ready} />,
+    )
     expect(html).toContain("Checked in MELPA, GNU ELPA, and NonGNU ELPA / 1 melpazoid advice")
     expect(html).not.toContain("MELPA (vertico)")
+  })
+
+  it("shows the results without the checked versions while these load or when they fail", () => {
+    const packages = [makePackageCheck("melpa", "vertico", ["footer"])]
+    const html = (versions: CheckVersionsState) =>
+      renderToStaticMarkup(
+        <PackageChecks packages={packages} report={report} versions={versions} />,
+      )
+    for (const [versions, text] of [
+      [{ status: "loading" }, "Loading version…"],
+      [{ status: "error" }, "Version not loaded"],
+      [ready, "Version unavailable"],
+      [{ status: "ready", data: { "melpa/vertico": "" } }, "Version unavailable"],
+      [{ status: "ready", data: { "melpa/vertico": "20261201.1" } }, "20261201.1"],
+    ] as const) {
+      expect(html(versions)).toContain(`<span class="checked-version">${text}</span>`)
+      expect(html(versions)).toContain("1 of 2 required checks pass")
+    }
   })
 })
 

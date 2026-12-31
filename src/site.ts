@@ -1,6 +1,6 @@
 import { hasPackagePages, packagePages } from "virtual:package-pages"
 
-/** "/" on elispore.conao3.com and "/tools/elispore/" on s.conao3.com. */
+/** "/" in the default build and "/tools/elispore/" in the build for s.conao3.com. */
 export const base = import.meta.env.BASE_URL
 
 const withPage = new Set(packagePages)
@@ -14,12 +14,16 @@ export function hasPackagePage(name: string): boolean {
   return withPage.has(name)
 }
 
-/** Read a search data asset URL from the preload link in `document.head`. */
-export function dataAssetUrl(name: "catalog-search" | "checks-search"): string {
+/**
+ * Read the URL of a search data asset from `document.head`. A preload link has the URL of the
+ * payloads that the first render needs, and a meta element has the one that open rows request.
+ */
+export function dataAssetUrl(name: "catalog-search" | "checks-search" | "checks-versions"): string {
+  const { head } = document
   return (
-    document.head
-      .querySelector<HTMLLinkElement>(`link[rel="preload"][data-elispore="${name}"]`)
-      ?.getAttribute("href") ?? `${base}${name}.json`
+    head.querySelector(`link[rel="preload"][data-elispore="${name}"]`)?.getAttribute("href") ??
+    head.querySelector(`meta[name="elispore-${name}"]`)?.getAttribute("content") ??
+    `${base}${name}.json`
   )
 }
 

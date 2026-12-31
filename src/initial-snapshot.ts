@@ -3,7 +3,7 @@ import {
   parseSearchCatalogPayload,
   parseSource,
   type Catalog,
-  type Entry,
+  type SearchEntry,
   type Source,
 } from "./catalog-types"
 import { deriveCategories, deriveLicenseOptions, deriveSourceOptions } from "./categories"
@@ -28,7 +28,7 @@ export type InitialSnapshot = {
   categories: { label: string; topic: string; count: number }[]
   sourceOptions: Source[]
   licenseOptions: string[]
-  entries: Entry[]
+  entries: SearchEntry[]
   /** Every rule, with the results of the packages in `entries`. */
   checks: SearchChecks
 }

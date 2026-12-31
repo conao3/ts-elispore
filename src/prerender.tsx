@@ -216,7 +216,7 @@ function SearchPage({ snapshot }: { snapshot: InitialSnapshot }) {
             <div id="results">
               {snapshot.entries.map((entry) => (
                 <PackageRow
-                  key={entry.id}
+                  key={entry.name}
                   entry={entry}
                   checks={snapshot.checks}
                   preferredPackage={matchingPackage(entry, filters)}

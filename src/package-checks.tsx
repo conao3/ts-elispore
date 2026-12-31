@@ -2,6 +2,7 @@ import { memo, useState, type ReactNode } from "react"
 import { ChevronDown, CircleAlert, CircleCheck, CircleX, Minus } from "lucide-react"
 import { Button, Disclosure, DisclosurePanel, Link } from "react-aria-components"
 import { sourceLabels } from "./catalog-types"
+import type { CheckVersionsState } from "./check-versions"
 import type { PackageCheck, SearchCheckRule, SearchChecks } from "./checks-data"
 import { InlineCode } from "./inline-code"
 import { base } from "./site"
@@ -120,12 +121,20 @@ function LazyCheckGroup({
   )
 }
 
+function checkedVersion(versions: CheckVersionsState, key: string): string {
+  if (versions.status === "loading") return "Loading version…"
+  if (versions.status === "error") return "Version not loaded"
+  return versions.data[key] || "Version unavailable"
+}
+
 export const PackageChecks = memo(function PackageChecks({
   packages,
   report,
+  versions,
 }: {
   packages: PackageCheck[]
   report: SearchChecks
+  versions: CheckVersionsState
 }) {
   if (!packages.length) return null
   const checked = packages.filter((pkg) => pkg.error === undefined)
@@ -156,7 +165,7 @@ export const PackageChecks = memo(function PackageChecks({
               <span className="checked-source">
                 {sourceLabels[pkg.source]} / {pkg.name}
               </span>
-              <span className="checked-version">{pkg.version || "Version unavailable"}</span>
+              <span className="checked-version">{checkedVersion(versions, pkg.key)}</span>
               {pkg.error !== undefined ? (
                 <span className="check-error">Could not run checks: {pkg.error}</span>
               ) : (

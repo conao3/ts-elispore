@@ -3,6 +3,7 @@ import { expect, test } from "vite-plus/test"
 import { publishedCatalog } from "../scripts/catalog-import"
 import {
   candidates,
+  detailPages,
   elpaMetadata,
   melpaMetadata,
   readPackageDetails,
@@ -92,6 +93,35 @@ test("requires both popularity and text", () => {
     "Do it at once.",
   ])
   expect(isSubstantial({ commentary: [], commentaryWords: 0, commands, options: [] })).toBe(true)
+})
+
+const candidate = (name: string) => ({
+  name,
+  source: "melpa" as const,
+  requires: [],
+  keywords: [],
+  dependentCount: 0,
+  dependents: [],
+})
+
+test("keeps a published page below the thresholds and without a readable source", () => {
+  const short = { version: "2", commentary: [], commentaryWords: 0, commands: [], options: [] }
+  const long = { ...short, commentary: ["word ".repeat(40)], commentaryWords: 80 }
+  const published = ["unreadable", "short", "dropped"].map((name) => ({
+    ...candidate(name),
+    ...long,
+    version: "1",
+  }))
+  const pages = detailPages(
+    ["unreadable", "short", "new-short", "new-long", "new-unreadable"].map(candidate),
+    { "melpa/short": short, "melpa/new-short": short, "melpa/new-long": long },
+    published,
+  )
+  expect(pages.map(({ name, version }) => [name, version])).toEqual([
+    ["new-long", "2"],
+    ["short", "2"],
+    ["unreadable", "1"],
+  ])
 })
 
 test("reads the date of MELPA versions only", () => {

@@ -41,6 +41,9 @@ jobs:
       - name: Refresh package checks
         if: env.CHECKS == 'update' || env.CHECKS == 'all'
         run: nix develop --command pnpm run checks --max-error-rate 0.05 ${{ env.CHECKS == 'all' && '--force' || '' }}
+      - name: Refresh package details
+        if: env.CHECKS == 'update' || env.CHECKS == 'all'
+        run: nix develop --command pnpm run details
       - run: nix develop --command pnpm exec vp run check
       - run: nix develop --command pnpm run build
       - run: nix develop --command pnpm run build:tools
@@ -51,7 +54,7 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add public/catalog.json examples/package-archives.jsonl.gz examples/github-metadata.jsonl.gz
           if [ "$CHECKS" = update ] || [ "$CHECKS" = all ]; then
-            git add public/checks.json
+            git add public/checks.json examples/package-details.jsonl.gz
           fi
           if ! git diff --cached --quiet; then
             git commit -m 'Refresh package metadata'

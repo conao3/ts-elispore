@@ -143,9 +143,6 @@
 .package-list span {
   color: var(--muted);
 }
-.header-link {
-  flex-shrink: 0;
-}
 @media (max-width: 600px) {
   .package-page {
     padding: 18px 18px 48px;

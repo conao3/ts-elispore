@@ -172,11 +172,24 @@ test("accepts ordered inclusive ranges and real calendar days only", () => {
     expect(() => parseQuery(query)).toThrow()
 })
 
-test("orders updates by timestamp regardless of optional fractional seconds", () => {
-  const newer = { ...entry, id: 2, updated: "2024-02-29T20:00:00.001Z" }
-  const missing = { ...entry, id: 3, updated: undefined }
-  expect(searchEntries([entry, missing, newer], "", "updated")).toEqual([newer, entry, missing])
-  expect(searchEntries([missing, newer, entry], "", "name")).toEqual([entry, newer, missing])
+const at = (name: string, stars: number, updated?: string) => ({ ...entry, name, stars, updated })
+
+test("orders updates by UTC day, then by stars and name, with unknown days last", () => {
+  const expected = [
+    at("o/newer", 1, "2024-03-01"),
+    at("o/popular", 50, "2024-02-29T00:00:00Z"),
+    at("o/a", 42, "2024-02-29T01:00:00Z"),
+    at("o/b", 42, "2024-02-29T20:00:00.001Z"),
+    at("o/missing", 99),
+  ]
+  expect(searchEntries(expected.toReversed(), "", "updated")).toEqual(expected)
+  expect(searchEntries(expected.toReversed(), "", "name").map(({ name }) => name)).toEqual([
+    "o/a",
+    "o/b",
+    "o/missing",
+    "o/newer",
+    "o/popular",
+  ])
 })
 
 test("treats hyphen-prefixed terms as literal search terms without negation", () => {

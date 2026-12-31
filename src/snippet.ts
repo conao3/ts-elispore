@@ -1,11 +1,11 @@
-import type { Entry } from "./catalog-types"
+import type { SearchEntry } from "./catalog-types"
 import { matchingPackage, type Filter } from "./query"
 
 export type SnippetFormat = "leaf" | "use-package"
 export type SnippetMethod = "vc" | "archive"
 
 export function installationSnippet(
-  entry: Entry,
+  entry: SearchEntry,
   format: SnippetFormat = "leaf",
   filters: Filter[] = [],
   method: SnippetMethod = "vc",
@@ -18,7 +18,7 @@ function packageSymbol(name: string): string {
 }
 
 export function installationExample(
-  entry: Entry,
+  entry: SearchEntry,
   format: SnippetFormat,
   filtersOrName: Filter[] | string,
   method: SnippetMethod,

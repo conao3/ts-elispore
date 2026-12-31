@@ -60,7 +60,7 @@ export function Header({
           href={`${base}about/`}
           aria-current={page === "about" ? "page" : undefined}
         >
-          About &amp; rules
+          About<span className="about-link-extra"> &amp; rules</span>
         </Link>
         <Link
           className="source-link"

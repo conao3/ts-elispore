@@ -78,8 +78,8 @@ describe("initial snapshot", () => {
       { label: "All packages", topic: "", count: 42 },
       { label: "Completion", topic: "completion", count: 42 },
     ])
-    expect(snapshot.entries.map(({ id }) => id)).toEqual(
-      Array.from({ length: initialPageLimit }, (_, index) => index + 1),
+    expect(snapshot.entries.map(({ name }) => name)).toEqual(
+      Array.from({ length: initialPageLimit }, (_, index) => `owner/package-${index + 1}`),
     )
     expect(snapshot.entries[0]?.archives).toStrictEqual([
       { name: "package-1", source: "melpa", version: searchCatalogVersion },
@@ -88,7 +88,7 @@ describe("initial snapshot", () => {
       { id: "main-file", title: "Main file", description: "", level: "required" },
     ])
     expect(Object.keys(snapshot.checks.results)).toEqual(
-      snapshot.entries.map(({ id }) => `melpa/package-${id}`),
+      snapshot.entries.map(({ name }) => name.replace("owner", "melpa")),
     )
   })
 
@@ -115,7 +115,7 @@ describe("initial snapshot", () => {
       { ...payload, categories: [{ label: "All packages", topic: "" }] },
       { ...payload, sourceOptions: ["elpa"] },
       { ...payload, licenseOptions: [null] },
-      { ...payload, entries: [{ id: 1 }] },
+      { ...payload, entries: [{ stars: 1 }] },
       { ...payload, checks: { version: "invalid" } },
     ]) {
       stubSnapshotText(JSON.stringify(value))

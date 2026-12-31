@@ -99,12 +99,19 @@ assert.match(stylesheets[0], /\/assets\/index-[^/]*\.css$/)
 one(index, /(<script id="elispore-initial" type="application\/json">)/g, "index.html")
 assert.equal([...index.matchAll(/class="package"/g)].length, 30, "index.html shows 30 packages")
 
-for (const name of ["catalog-search", "checks-search"]) {
-  const href = one(
-    index,
-    new RegExp(`<link rel="preload"[^>]*href="([^"]*)"[^>]*data-elispore="${name}"`, "g"),
-    "index.html",
-  )
+const preloads = [...index.matchAll(/<link rel="preload"[^>]*as="fetch"[^>]*>/g)].map(
+  ([tag]) => tag,
+)
+assert.equal(preloads.length, 2, "index.html preloads the catalog and the checks")
+for (const tag of preloads)
+  assert.match(tag, /\sfetchpriority="low"/, "the data preloads have a low priority")
+for (const [name, pattern] of [
+  ["catalog-search", /<link rel="preload"[^>]*href="([^"]*)"[^>]*data-elispore="catalog-search"/g],
+  ["checks-search", /<link rel="preload"[^>]*href="([^"]*)"[^>]*data-elispore="checks-search"/g],
+  ["checks-versions", /<meta name="elispore-checks-versions" content="([^"]*)"/g],
+]) {
+  const href = one(index, pattern, "index.html")
+  assertFile(href, "index.html")
   const rel = href.slice(base.length)
   const [, hash] = new RegExp(`^assets/${name}-([0-9a-f]{8})\\.json$`).exec(rel) ?? []
   assert.equal(
@@ -113,18 +120,16 @@ for (const name of ["catalog-search", "checks-search"]) {
     `the ${name} payload has the hash of its content in its name`,
   )
 }
-const mainJs = read(
-  one(
-    index,
-    /<script type="module"[^>]*src="([^"]*\/assets\/index-[^"]*\.js)"/g,
-    "index.html",
-  ).slice(base.length),
+assertFile(
+  one(index, /<script type="module"[^>]*src="([^"]*\/assets\/index-[^"]*\.js)"/g, "index.html"),
+  "index.html",
 )
-assert.doesNotMatch(
-  mainJs,
-  /catalog-search-[0-9a-f]{8}\.json|checks-search-[0-9a-f]{8}\.json/,
-  "the main JS chunk does not embed hashed data asset URLs",
-)
+for (const name of names.filter((file) => /^assets\/.*\.js$/.test(file)))
+  assert.doesNotMatch(
+    read(name),
+    /(?:catalog-search|checks-search|checks-versions)-[0-9a-f]{8}/,
+    `${name} does not embed the name of a hashed data asset`,
+  )
 
 const about = read("about/index.html")
 const aboutStylesheets = [...about.matchAll(/<link rel="stylesheet"[^>]*href="([^"]*)"/g)].map(

@@ -1,4 +1,11 @@
-import { allSources, isPackageName, isSource, type Entry, type Source } from "./catalog-types"
+import {
+  allSources,
+  inferredPackageName,
+  isPackageName,
+  isSource,
+  type SearchEntry,
+  type Source,
+} from "./catalog-types"
 import { normalizeTopic } from "./topics"
 
 export type Filter = { raw: string; key: string | null; value: string }
@@ -220,16 +227,12 @@ export function setSelectedQualifiers(query: string, key: string, values: string
   return tokens.join(" ")
 }
 
-export function inferredPackageName(entry: Entry): string {
-  return entry.packageName ?? (entry.name.split("/").at(-1) ?? "").replace(/\.el$/i, "")
-}
-
-export function packageNames(entry: Entry): string[] {
+export function packageNames(entry: SearchEntry): string[] {
   return entryIndex(entry).packageNames
 }
 
 /** The package of the entry that the filters name best, or its first one. */
-export function matchingPackage(entry: Entry, filters: Filter[]): string {
+export function matchingPackage(entry: SearchEntry, filters: Filter[]): string {
   const names = packageNames(entry)
   const exactName = names.find((name) =>
     filters.some(({ key, value }) => key === "package" && value === name.toLowerCase()),
@@ -263,17 +266,16 @@ type EntrySearchIndex = {
   licenseLower: string
   languageLower: string
   updatedDate: string | undefined
-  updatedMs: number
   normalizedTopics: string[]
   packageNames: string[]
   packageNamesLower: string[]
   haystack: string | null
 }
 
-const entryIndexCache = new WeakMap<Entry, EntrySearchIndex>()
+const entryIndexCache = new WeakMap<SearchEntry, EntrySearchIndex>()
 const nameCollator = new Intl.Collator("en")
 
-function entryIndex(entry: Entry): EntrySearchIndex {
+function entryIndex(entry: SearchEntry): EntrySearchIndex {
   const cached = entryIndexCache.get(entry)
   if (cached) return cached
   const nameLower = entry.name.toLowerCase()
@@ -293,8 +295,7 @@ function entryIndex(entry: Entry): EntrySearchIndex {
     hasRepository,
     licenseLower: entry.license?.toLowerCase() ?? "",
     languageLower: entry.language?.toLowerCase() ?? "",
-    updatedDate: entry.updated ? entry.updated.slice(0, 10) : undefined,
-    updatedMs: entry.updated ? Date.parse(entry.updated) : -Infinity,
+    updatedDate: entry.updated?.slice(0, 10),
     normalizedTopics: entry.topics.map(normalizeTopic),
     packageNames: resolvedNames,
     packageNamesLower: resolvedNames.map((name) => name.toLowerCase()),
@@ -304,7 +305,7 @@ function entryIndex(entry: Entry): EntrySearchIndex {
   return indexed
 }
 
-function entryHaystack(entry: Entry): string {
+function entryHaystack(entry: SearchEntry): string {
   const indexed = entryIndex(entry)
   if (indexed.haystack !== null) return indexed.haystack
   indexed.haystack = [
@@ -319,8 +320,8 @@ function entryHaystack(entry: Entry): string {
   return indexed.haystack
 }
 
-function matchFilters(filters: Filter[]): (entry: Entry) => boolean {
-  type Matcher = (entry: Entry) => boolean
+function matchFilters(filters: Filter[]): (entry: SearchEntry) => boolean {
+  type Matcher = (entry: SearchEntry) => boolean
   const required: Matcher[] = []
   const terms: Filter[] = []
   const groups = new Map<string, Matcher[]>()
@@ -411,11 +412,27 @@ function matchFilters(filters: Filter[]): (entry: Entry) => boolean {
   return (entry) => required.every((match) => match(entry))
 }
 
-function byEntryName(a: Entry, b: Entry) {
-  return nameCollator.compare(a.name, b.name) || a.id - b.id
+/** SearchEntry names are unique, so every sort order that ends with this comparison is total. */
+function byEntryName(a: SearchEntry, b: SearchEntry): number {
+  return nameCollator.compare(a.name, b.name) || (a.name < b.name ? -1 : 1)
 }
 
-export function checkPrefix(entries: Entry[], filters: Filter[]) {
+function byStars(a: SearchEntry, b: SearchEntry): number {
+  return (
+    Number(a.stars === undefined) - Number(b.stars === undefined) ||
+    (b.stars ?? 0) - (a.stars ?? 0) ||
+    byEntryName(a, b)
+  )
+}
+
+/** The latest UTC day first, and entries without a known push last. */
+function byUpdatedDate(a: SearchEntry, b: SearchEntry): number {
+  const left = entryIndex(a).updatedDate ?? ""
+  const right = entryIndex(b).updatedDate ?? ""
+  return left === right ? byStars(a, b) : left < right ? 1 : -1
+}
+
+export function checkPrefix(entries: SearchEntry[], filters: Filter[]) {
   const terms = filters.filter(({ key, value }) => key === null && value)
   const firstTerm = terms[0]
   if (terms.length !== 1 || !firstTerm) return undefined
@@ -448,19 +465,14 @@ export function checkPrefix(entries: Entry[], filters: Filter[]) {
   }
 }
 
-export function searchEntries(entries: Entry[], query: string | Filter[], sort: string): Entry[] {
+export function searchEntries<T extends SearchEntry>(
+  entries: readonly T[],
+  query: string | Filter[],
+  sort: string,
+): T[] {
   const filters = typeof query === "string" ? parseQuery(query) : query
   const found = entries.filter(matchFilters(filters))
-  if (sort === "updated") {
-    return found.toSorted(
-      (a, b) => entryIndex(b).updatedMs - entryIndex(a).updatedMs || byEntryName(a, b),
-    )
-  }
-  return found.toSorted((a, b) =>
-    sort === "stars"
-      ? Number(a.stars === undefined) - Number(b.stars === undefined) ||
-        (b.stars ?? 0) - (a.stars ?? 0) ||
-        byEntryName(a, b)
-      : byEntryName(a, b),
+  return found.toSorted(
+    sort === "updated" ? byUpdatedDate : sort === "stars" ? byStars : byEntryName,
   )
 }

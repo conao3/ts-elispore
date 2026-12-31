@@ -1,4 +1,9 @@
-import { archiveSources, isGithubRepository, type Entry, type Source } from "./catalog-types.ts"
+import {
+  archiveSources,
+  isGithubRepository,
+  type SearchEntry,
+  type Source,
+} from "./catalog-types.ts"
 import {
   invalid,
   parseArray,
@@ -31,13 +36,22 @@ export type Checks = {
   rules: CheckRule[]
   results: Record<string, CheckResult>
 }
-export type SearchChecks = Omit<Checks, "rules"> & { rules: SearchCheckRule[] }
-export type SearchChecksPayload = Omit<SearchChecks, "results"> & {
-  /** `failed` and `skipped` are indexes into `rules`. */
-  results: Record<string, { version: string; failed: number[]; skipped?: number[]; error?: string }>
+/** A result without the checked version, which `CheckVersions` holds. */
+export type SearchCheckResult = Omit<CheckResult, "version">
+export type SearchChecks = Omit<Checks, "rules" | "results"> & {
+  rules: SearchCheckRule[]
+  results: Record<string, SearchCheckResult>
 }
-export type PackageCheck = CheckResult & { key: string; source: Source; name: string }
-export type ChecksState<T extends SearchChecks = Checks> =
+export type SearchChecksPayload = Omit<SearchChecks, "results"> & {
+  /** The distinct lists of skipped rules, as indexes into `rules`. */
+  skipped: number[][]
+  /** `failed` has indexes into `rules`, and `skipped` is an index into the lists above. */
+  results: Record<string, { failed: number[]; skipped?: number; error?: string }>
+}
+/** The checked version of each package, by the keys of the check results. */
+export type CheckVersions = Record<string, string>
+export type PackageCheck = SearchCheckResult & { key: string; source: Source; name: string }
+export type ChecksState<T = Checks> =
   | { status: "loading" }
   | { status: "ready"; data: T }
   | { status: "error" }
@@ -72,36 +86,21 @@ function parseRule(value: unknown): CheckRule {
   return { ...rule, sources }
 }
 
-/** Parse a report whose results refer to its rules in the way that `ruleIdParser` reads. */
-function parseReport<Rule extends SearchCheckRule>(
-  value: unknown,
+function parseReport<Rule extends SearchCheckRule, Result extends SearchCheckResult>(
+  input: Record<string, unknown>,
   parseReportRule: (item: unknown) => Rule,
-  ruleIdParser: (rules: Rule[]) => (item: unknown, field: string) => string,
+  resultParser: (rules: Rule[]) => (item: Record<string, unknown>) => Result,
 ) {
-  const input = parseRecord(value, "checks")
   const version = parseInteger(input.version, "checks version")
   if (version <= 0) invalid("checks version")
   const generatedAt = parseDateTime(input.generatedAt, "checks date")
   const rules = parseArray(input.rules, "rules", parseReportRule)
   if (new Set(rules.map(({ id }) => id)).size !== rules.length) invalid("duplicate rule ID")
-
-  const parseRuleId = ruleIdParser(rules)
-  function parseResult(item: unknown): CheckResult {
-    const raw = parseRecord(item, "check result")
-    const result: CheckResult = {
-      version: parseString(raw.version, "checked version"),
-      failed: parseArray(raw.failed, "failed rule", parseRuleId),
-    }
-    if (raw.skipped !== undefined) {
-      result.skipped = parseArray(raw.skipped, "skipped rule", parseRuleId)
-    }
-    if (raw.error !== undefined) result.error = parseString(raw.error, "check error")
-    return result
-  }
+  const parseResult = resultParser(rules)
   const results = Object.fromEntries(
     Object.entries(parseRecord(input.results, "check results")).map(([key, item]) => [
       key,
-      parseResult(item),
+      parseResult(parseRecord(item, "check result")),
     ]),
   )
   return { version, generatedAt, rules, results }
@@ -109,19 +108,49 @@ function parseReport<Rule extends SearchCheckRule>(
 
 /** Accept the same reports as `checksSchema`, without Zod in the browser. */
 export function parseChecksPayload(value: unknown): Checks {
-  return parseReport(value, parseRule, (rules) => {
+  return parseReport(parseRecord(value, "checks"), parseRule, (rules) => {
     const ids = new Set(rules.map(({ id }) => id))
-    return (item, field) => {
+    const parseRuleId = (item: unknown, field: string) => {
       const id = parseString(item, field)
       return ids.has(id) ? id : invalid(field)
+    }
+    return (input) => {
+      const result: CheckResult = {
+        version: parseString(input.version, "checked version"),
+        failed: parseArray(input.failed, "failed rule", parseRuleId),
+      }
+      if (input.skipped !== undefined) {
+        result.skipped = parseArray(input.skipped, "skipped rule", parseRuleId)
+      }
+      if (input.error !== undefined) result.error = parseString(input.error, "check error")
+      return result
     }
   })
 }
 
-/** The report for the search page, without the sources of the rules. */
+/** The report for the search page, without the sources of the rules and the checked versions. */
 export function encodeSearchChecks(checks: SearchChecks): SearchChecksPayload {
   const indexes = new Map(checks.rules.map(({ id }, index) => [id, index]))
   const ruleIndex = (id: string) => indexes.get(id) ?? invalid("rule in check result")
+  const skippedLists: number[][] = []
+  const skippedIndexes = new Map<string, number>()
+  const skippedIndex = (ids: string[]) => {
+    const list = ids.map(ruleIndex)
+    const key = list.join()
+    const index = skippedIndexes.get(key) ?? skippedLists.push(list) - 1
+    skippedIndexes.set(key, index)
+    return index
+  }
+  const results = Object.fromEntries(
+    Object.entries(checks.results).map(([key, { failed, skipped, error }]) => [
+      key,
+      {
+        failed: failed.map(ruleIndex),
+        ...(skipped?.length && { skipped: skippedIndex(skipped) }),
+        ...(error !== undefined && { error }),
+      },
+    ]),
+  )
   return {
     version: checks.version,
     generatedAt: checks.generatedAt,
@@ -131,30 +160,50 @@ export function encodeSearchChecks(checks: SearchChecks): SearchChecksPayload {
       description,
       level,
     })),
-    results: Object.fromEntries(
-      Object.entries(checks.results).map(([key, { version, failed, skipped, error }]) => [
-        key,
-        {
-          version,
-          failed: failed.map(ruleIndex),
-          ...(skipped?.length && { skipped: skipped.map(ruleIndex) }),
-          ...(error !== undefined && { error }),
-        },
-      ]),
-    ),
+    skipped: skippedLists,
+    results,
   }
 }
 
 /** The report from the payload of `encodeSearchChecks`, with rule IDs in its results. */
 export function parseSearchChecksPayload(value: unknown): SearchChecks {
-  return parseReport(
-    value,
-    parseSearchRule,
-    (rules) => (item, field) => rules[parseInteger(item, field)]?.id ?? invalid(field),
+  const report = parseRecord(value, "checks")
+  return parseReport(report, parseSearchRule, (rules) => {
+    const parseRuleIndex = (item: unknown, field: string) =>
+      rules[parseInteger(item, field)]?.id ?? invalid(field)
+    const skippedLists = parseArray(report.skipped, "skipped rules", (list, field) =>
+      parseArray(list, field, parseRuleIndex),
+    )
+    return (input) => {
+      const result: SearchCheckResult = {
+        failed: parseArray(input.failed, "failed rule", parseRuleIndex),
+      }
+      if (input.skipped !== undefined) {
+        result.skipped =
+          skippedLists[parseInteger(input.skipped, "skipped rules")] ?? invalid("skipped rules")
+      }
+      if (input.error !== undefined) result.error = parseString(input.error, "check error")
+      return result
+    }
+  })
+}
+
+export function encodeCheckVersions(checks: Pick<Checks, "results">): CheckVersions {
+  return Object.fromEntries(
+    Object.entries(checks.results).map(([key, { version }]) => [key, version]),
   )
 }
 
-export function needsGithubRepositoryCheck(entry: Entry): boolean {
+export function parseCheckVersions(value: unknown): CheckVersions {
+  return Object.fromEntries(
+    Object.entries(parseRecord(value, "checked versions")).map(([key, version]) => [
+      key,
+      parseString(version, "checked version"),
+    ]),
+  )
+}
+
+export function needsGithubRepositoryCheck(entry: SearchEntry): boolean {
   if (entry.sources?.length === 1 && entry.sources[0] === "github") {
     return true
   }
@@ -170,7 +219,7 @@ export function needsGithubRepositoryCheck(entry: Entry): boolean {
   )
 }
 
-export function checkPackages(entry: Entry) {
+export function checkPackages(entry: SearchEntry) {
   const packages: { source: Source; name: string; key: string }[] = []
   if (entry.archives?.length) {
     for (const { source, name } of entry.archives) {
@@ -183,7 +232,7 @@ export function checkPackages(entry: Entry) {
   return [...new Map(packages.map((pkg) => [pkg.key, pkg])).values()]
 }
 
-export function entryChecks(entry: Entry, report: SearchChecks | null): PackageCheck[] {
+export function entryChecks(entry: SearchEntry, report: SearchChecks | null): PackageCheck[] {
   if (!report) return []
   return checkPackages(entry).flatMap((pkg) => {
     const result = report.results[pkg.key]

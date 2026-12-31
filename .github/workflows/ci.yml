@@ -36,7 +36,7 @@ jobs:
           primary-key: nix-browser-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-
       - run: nix develop .#browser --command pnpm install --frozen-lockfile
-      - run: nix develop .#browser --command pnpm run build
+      - run: nix develop .#browser --command pnpm run build:tools
       - run: nix develop .#browser --command node test/browser.mjs
   proofs:
     runs-on: ubuntu-latest
