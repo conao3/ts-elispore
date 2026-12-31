@@ -1,5 +1,14 @@
 import { useRef, useState } from "react"
-import { BookOpen, Check, ChevronDown, CircleCheck, Copy, ExternalLink, Star } from "lucide-react"
+import {
+  BookOpen,
+  Check,
+  ChevronDown,
+  CircleCheck,
+  Copy,
+  ExternalLink,
+  FileText,
+  Star,
+} from "lucide-react"
 import {
   Button,
   Disclosure,
@@ -16,7 +25,7 @@ import { checkScore, entryChecks, type Checks } from "../checks"
 import { Github } from "../footer"
 import { PackageChecks } from "../package-checks"
 import { relativeTime, tokenizeSnippet } from "../presentation"
-import type { Filter } from "../query"
+import { packageNames, type Filter } from "../query"
 import { hasPackagePage, packagePath } from "../site"
 import {
   installationExample,
@@ -24,6 +33,22 @@ import {
   type SnippetFormat,
   type SnippetMethod,
 } from "../snippet"
+
+export function packagePageNames(
+  entry: Entry,
+  preferredPackage: string,
+  hasPage: (name: string) => boolean = hasPackagePage,
+): string[] {
+  const seen = new Set<string>()
+  const names: string[] = []
+  for (const name of [preferredPackage, ...packageNames(entry)]) {
+    const key = name.toLowerCase()
+    if (!name || seen.has(key) || !hasPage(name)) continue
+    seen.add(key)
+    names.push(name)
+  }
+  return names
+}
 
 export function PackageRow({
   entry,
@@ -47,6 +72,7 @@ export function PackageRow({
   const stars = entry.stars?.toLocaleString("en")
   const packages = entryChecks(entry, checks)
   const preferredPackage = matchingPackage(entry, filters)
+  const linkedPackages = packagePageNames(entry, preferredPackage)
   const score = checkScore(packages, checks?.rules ?? [], preferredPackage)
   const [format, setFormat] = useState<SnippetFormat>("leaf")
   const [method, setMethod] = useState<SnippetMethod>("vc")
@@ -243,9 +269,17 @@ export function PackageRow({
                 <ExternalLink size={11} aria-hidden="true" />
               </Link>
             )}
-            {hasPackagePage(preferredPackage) && (
-              <Link href={packagePath(preferredPackage)}>Commands and options</Link>
-            )}
+            {linkedPackages.map((pkgName) => (
+              <Link
+                key={pkgName}
+                className="package-page-link"
+                href={packagePath(pkgName)}
+                aria-label={`${pkgName} package page`}
+              >
+                <FileText size={14} aria-hidden="true" />
+                {linkedPackages.length === 1 ? "Package page" : `${pkgName} page`}
+              </Link>
+            ))}
           </div>
         </div>
         <div className="installation">

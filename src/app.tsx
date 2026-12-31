@@ -75,11 +75,12 @@ export function App() {
     [reload, setReload] = useState(0)
   const [query, setQuery] = useState(() => readSearchState(new URL(location.href)).query)
   const [sort, setSort] = useState(() => readSearchState(new URL(location.href)).sort),
+    [openNames, setOpenNames] = useState(() => readSearchState(new URL(location.href)).open),
     [limit, setLimit] = useState(30),
-    [mobileFilters, setMobileFilters] = useState(false),
-    [openIds, setOpenIds] = useState(new Set<number>())
+    [mobileFilters, setMobileFilters] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const mobileEditQueryButton = useRef<HTMLButtonElement>(null)
+  const pendingScrollOpen = useRef(openNames.length > 0)
 
   useEffect(() => {
     if (isAboutPage) return undefined
@@ -110,18 +111,23 @@ export function App() {
   }, [isAboutPage, reload])
 
   useEffect(() => {
+    setLimit(30)
+  }, [query, sort])
+
+  useEffect(() => {
     if (!isAboutPage) {
-      const url = writeSearchState(new URL(location.href), { query, sort })
+      const url = writeSearchState(new URL(location.href), { query, sort, open: openNames })
       if (url.href !== location.href) history.replaceState(history.state, "", url)
     }
-    setLimit(30)
-  }, [isAboutPage, query, sort])
+  }, [isAboutPage, query, sort, openNames])
 
   useEffect(() => {
     const pop = () => {
       const state = readSearchState(new URL(location.href))
       setQuery(state.query)
       setSort(state.sort)
+      setOpenNames(state.open)
+      pendingScrollOpen.current = state.open.length > 0
     }
     addEventListener("popstate", pop)
     return () => removeEventListener("popstate", pop)
@@ -251,7 +257,31 @@ export function App() {
     />
   )
 
-  const shownCount = Math.min(limit, state.results.length)
+  const openSet = useMemo(() => new Set(openNames.map((name) => name.toLowerCase())), [openNames])
+
+  const displayedLimit = useMemo(() => {
+    if (openSet.size === 0) return limit
+    let required = limit
+    for (let i = limit; i < state.results.length; i++) {
+      if (openSet.has(state.results[i]!.name.toLowerCase())) required = i + 1
+    }
+    return required
+  }, [limit, openSet, state.results])
+
+  useEffect(() => {
+    if (loading || !pendingScrollOpen.current) return
+    pendingScrollOpen.current = false
+    const first = openNames[0]?.toLowerCase()
+    if (!first) return
+    for (const row of document.querySelectorAll<HTMLElement>(".package")) {
+      if (row.dataset.name?.toLowerCase() === first) {
+        row.scrollIntoView({ block: "nearest" })
+        break
+      }
+    }
+  }, [loading, openNames, state.results])
+
+  const shownCount = Math.min(displayedLimit, state.results.length)
 
   return (
     <>
@@ -447,20 +477,21 @@ export function App() {
               ) : (
                 <>
                   <div id="results">
-                    {state.results.slice(0, limit).map((entry) => (
+                    {state.results.slice(0, displayedLimit).map((entry) => (
                       <PackageRow
                         key={entry.id}
                         entry={entry}
                         checks={checks}
                         filters={state.filters}
-                        opened={openIds.has(entry.id)}
+                        opened={openSet.has(entry.name.toLowerCase())}
                         onOpen={(open) =>
-                          setOpenIds((current) => {
-                            if (current.has(entry.id) === open) return current
-                            const next = new Set(current)
-                            if (open) next.add(entry.id)
-                            else next.delete(entry.id)
-                            return next
+                          setOpenNames((current) => {
+                            const target = entry.name.toLowerCase()
+                            const exists = current.some((name) => name.toLowerCase() === target)
+                            if (exists === open) return current
+                            return open
+                              ? [...current, entry.name]
+                              : current.filter((name) => name.toLowerCase() !== target)
                           })
                         }
                         onOwner={(owner) => qualify("user", owner, true)}
@@ -481,8 +512,8 @@ export function App() {
                       </Button>
                     </div>
                   )}
-                  {state.results.length > limit && (
-                    <Button className="more" onPress={() => setLimit(limit + 30)}>
+                  {state.results.length > displayedLimit && (
+                    <Button className="more" onPress={() => setLimit(displayedLimit + 30)}>
                       Show more packages ({shownCount.toLocaleString("en")} of{" "}
                       {state.results.length.toLocaleString("en")}) ↓
                     </Button>

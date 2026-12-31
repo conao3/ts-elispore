@@ -386,9 +386,23 @@ try {
   await waitFor(
     `document.querySelector('#query')?.value.startsWith('-license:mit') && document.querySelector('#sort')?.textContent==='Recently updated'`,
   )
+  await send("Page.navigate", { url: origin + "/?open=minad%2Fvertico" })
+  await waitFor(
+    `Boolean(document.querySelector('.package[data-name="minad/vertico"][data-expanded]'))`,
+  )
+  assert.equal(await evaluate("location.search"), "?open=minad%2Fvertico")
+  await click('.package[data-name="minad/vertico"] .repo-trigger')
+  await waitFor(`!document.querySelector('.package[data-name="minad/vertico"][data-expanded]')`)
+  assert.equal(await evaluate("location.search"), "")
+  await evaluate(
+    "history.pushState({sample:true}, '', '/?q=user:minad&open=minad%2Fvertico'); dispatchEvent(new PopStateEvent('popstate'))",
+  )
+  await waitFor(
+    `Boolean(document.querySelector('.package[data-name="minad/vertico"][data-expanded]'))`,
+  )
 
   console.log(
-    "Shareable search checks passed: URL sort, keyboard selection, Back, and preserved exclusions.",
+    "Shareable search checks passed: URL sort, open rows, keyboard selection, Back, and preserved exclusions.",
   )
   await send("Page.navigate", { url: origin + "/?q=package:annotation" })
   await waitFor(
@@ -551,6 +565,8 @@ try {
     evaluate(
       `(()=>{const s=document.querySelector('.package > .package-row'),r=s.getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height}})()`,
     )
+  const firstName = await evaluate(`document.querySelector('.package').dataset.name`)
+  const secondName = await evaluate(`document.querySelectorAll('.package')[1].dataset.name`)
   const before = await measure()
   for (const isExpanded of [true, false, true]) {
     await evaluate(`document.querySelector('.package > .package-row').click()`)
@@ -558,6 +574,10 @@ try {
     assert.equal(
       await evaluate(`document.querySelector('.package').hasAttribute('data-expanded')`),
       isExpanded,
+    )
+    assert.deepEqual(
+      await evaluate(`new URL(location.href).searchParams.getAll('open')`),
+      isExpanded ? [firstName] : [],
     )
     if (isExpanded) {
       const rotation = await evaluate(
@@ -572,6 +592,10 @@ try {
   await evaluate(`document.querySelectorAll('.package > .package-row')[1].click()`)
   await settle()
   assert.equal(await evaluate(`document.querySelectorAll('.package[data-expanded]').length`), 2)
+  assert.deepEqual(await evaluate(`new URL(location.href).searchParams.getAll('open')`), [
+    firstName,
+    secondName,
+  ])
   await edit("repo:minad/consult")
   await evaluate(`document.querySelector('.package > .package-row').click()`)
   await settle()

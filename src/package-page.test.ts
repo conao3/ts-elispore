@@ -1,6 +1,7 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test } from "vite-plus/test"
+import { packagePageNames } from "./components/package-row"
 import {
   packageDescription,
   PackagePage,
@@ -89,4 +90,34 @@ test("shows the license only when it is known", () => {
   expect(withLicense("MIT")).toContain("<dt>License</dt><dd>MIT</dd>")
   expect(withLicense("NOASSERTION")).not.toContain("<dt>License</dt>")
   expect(withLicense(null)).not.toContain("<dt>License</dt>")
+})
+
+const samplePackagePages = new Set(["embark", "magit", "magit-section"])
+const hasSamplePage = (name: string) => samplePackagePages.has(name)
+
+test("collects package page links across multi-package entries with preferred first", () => {
+  const embark = {
+    ...page("embark", "Summary").entry,
+    name: "oantolin/embark",
+    archives: [
+      { name: "avy-embark-collect", source: "melpa" as const, version: "1", summary: "" },
+      { name: "embark", source: "melpa" as const, version: "1", summary: "" },
+    ],
+  }
+  expect(packagePageNames(embark, "avy-embark-collect", hasSamplePage)).toEqual(["embark"])
+  const magit = {
+    ...page("magit", "Summary").entry,
+    name: "magit/magit",
+    archives: [
+      { name: "magit", source: "melpa" as const, version: "1", summary: "" },
+      { name: "magit-section", source: "melpa" as const, version: "1", summary: "" },
+      { name: "git-commit", source: "melpa" as const, version: "1", summary: "" },
+    ],
+  }
+  expect(packagePageNames(magit, "magit", hasSamplePage)).toEqual(["magit", "magit-section"])
+  expect(packagePageNames(magit, "magit-section", hasSamplePage)).toEqual([
+    "magit-section",
+    "magit",
+  ])
+  expect(packagePageNames(page("none", "Summary").entry, "none", hasSamplePage)).toEqual([])
 })

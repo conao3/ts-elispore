@@ -5,16 +5,16 @@ Each row names the state that drives a feature and the test that covers it. `bro
 
 ## State
 
-| State             | Lives in                           | Changes when                                           |
-| ----------------- | ---------------------------------- | ------------------------------------------------------ |
-| Query             | `q`, `src/search-state.ts`         | Typing, sidebar filters, owner and topic buttons, Back |
-| Sort              | `sort`, `src/search-state.ts`      | Sort menu, Back                                        |
-| Sidebar selection | Derived from the query             | The query changes                                      |
-| Open rows         | Memory, `openIds` in `src/app.tsx` | A row is toggled                                       |
-| Snippet format    | Memory                             | leaf or use-package is chosen                          |
-| Result limit      | Memory, 30 at first                | Show more; resets when the query or sort changes       |
-| Catalog           | `/catalog.json`, search page only  | Page load, retry after an error                        |
-| Checks            | `/checks.json`                     | Page load, retry after an error                        |
+| State             | Lives in                          | Changes when                                           |
+| ----------------- | --------------------------------- | ------------------------------------------------------ |
+| Query             | `q`, `src/search-state.ts`        | Typing, sidebar filters, owner and topic buttons, Back |
+| Sort              | `sort`, `src/search-state.ts`     | Sort menu, Back                                        |
+| Sidebar selection | Derived from the query            | The query changes                                      |
+| Open rows         | `open`, `src/search-state.ts`     | A row is toggled, Back                                 |
+| Snippet format    | Memory                            | leaf or use-package is chosen                          |
+| Result limit      | Memory, 30 at first               | Show more; resets when the query or sort changes       |
+| Catalog           | `/catalog.json`, search page only | Page load, retry after an error                        |
+| Checks            | `/checks.json`                    | Page load, retry after an error                        |
 
 The URL has neither `q` nor `sort` in the initial state (`-archived:true -fork:true`, sorted by stars).
 `?q=` with no value means that every filter is cleared.
