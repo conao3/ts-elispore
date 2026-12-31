@@ -276,6 +276,7 @@ aside {
   font-weight: 600;
 }
 .check {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -810,22 +811,33 @@ code {
   display: flex;
   justify-content: center;
   align-items: flex-end;
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 .filter-modal {
   width: min(100%, 560px);
   background: var(--surface);
   border: 1px solid var(--border);
+  border-bottom: 0;
   border-radius: 18px 18px 0 0;
+  display: flex;
+  flex-direction: column;
   max-height: 90dvh;
+  max-height: calc(var(--visual-viewport-height, 100dvh) * 0.9);
+  overflow: hidden;
   box-shadow: 0 -12px 60px #0003;
 }
 .filter-dialog {
   display: flex;
   flex-direction: column;
-  max-height: 90dvh;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: inherit;
+  overflow: hidden;
   outline: none;
 }
 .sheet-heading {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -838,10 +850,16 @@ code {
   font-weight: 600;
 }
 .sheet-content {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   padding: 20px;
 }
 .sheet-footer {
+  flex-shrink: 0;
   padding: 14px 20px max(18px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--border);
 }
