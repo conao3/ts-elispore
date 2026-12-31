@@ -152,7 +152,7 @@ function Code({ children }: { children: string }) {
 
 function Install({ details, entry }: PackagePageData) {
   const { name, source } = details
-  const filters = [{ raw: "", key: "package", value: name.toLowerCase(), exclude: false }]
+  const filters = [{ raw: "", key: "package", value: name.toLowerCase() }]
   const example = (format: "leaf" | "use-package") =>
     installationExample(entry, format, filters, "vc").code
   const examples = setupFormats(name).flatMap((format) => {

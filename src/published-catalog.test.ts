@@ -31,12 +31,9 @@ test("does not treat unknown repository activity as zero stars or an early push,
   expect(ada.fork).toBeUndefined()
   for (const query of ["stars:0", "pushed:<2026-01-01", "archived:true", "fork:true"]) {
     expect(searchEntries([ada], query, "stars")).toEqual([])
-    expect(searchEntries([ada], `-${query}`, "stars")).toEqual([ada])
   }
   expect(searchEntries([ada], "archived:false", "stars")).toEqual([ada])
-  expect(searchEntries([ada], "-archived:false", "stars")).toEqual([])
   expect(searchEntries([ada], "fork:false", "stars")).toEqual([ada])
-  expect(searchEntries([ada], "-fork:false", "stars")).toEqual([])
   const known = { ...sampleEntry, stars: 0, updated: "2025-01-01T00:00:00Z" }
   for (const sort of ["stars", "updated"])
     expect(searchEntries([ada, known], "", sort)).toEqual([known, ada])
@@ -46,7 +43,6 @@ test("does not use package names as repository identities or owners", () => {
   expect(ada.ownerType).toBeUndefined()
   for (const query of ["user:ada-mode", "org:ada-mode", "repo:ada-mode"]) {
     expect(searchEntries([ada], query, "stars")).toEqual([])
-    expect(searchEntries([ada], `-${query}`, "stars")).toEqual([ada])
   }
   expect(searchEntries([ada], "ada-mode source:gnu-elpa", "stars")).toEqual([ada])
 })

@@ -251,6 +251,12 @@ try {
     await evaluate("document.querySelector('#query').value"),
     "archived:false fork:false",
   )
+  assert.deepEqual(
+    await evaluate(
+      `[...document.querySelectorAll('.query-highlight .query-token-value')].map((el) => el.textContent)`,
+    ),
+    ["false", "false"],
+  )
   assert.equal(await evaluate("location.search"), "")
   await edit("https://github.com/minad/vertico")
   await waitFor(`document.querySelector('#count').textContent==='1 package'`)
@@ -360,14 +366,14 @@ try {
   console.log(
     "License checks passed: legacy URL, pointer and keyboard multiselect, OR results, URL reload, and clearing all licenses.",
   )
-  await send("Page.navigate", { url: origin + "/?q=-license:mit&sort=name&ref=sample" })
+  await send("Page.navigate", { url: origin + "/?q=archived:false&sort=name&ref=sample" })
   await waitFor(
     `document.querySelector('#sort')?.textContent==='Name A–Z' && Boolean(document.querySelector('.package'))`,
   )
   await click(`.license-group label:has(input[value="${otherLicense}"])`)
   assert.equal(
     await evaluate("new URL(location.href).searchParams.get('q')"),
-    `-license:mit license:${otherLicense}`,
+    `archived:false license:${otherLicense}`,
   )
   await click("#sort")
   await key("Home", "Home", 36)
@@ -384,7 +390,7 @@ try {
   )
   await evaluate("history.back()")
   await waitFor(
-    `document.querySelector('#query')?.value.startsWith('-license:mit') && document.querySelector('#sort')?.textContent==='Recently updated'`,
+    `document.querySelector('#query')?.value.startsWith('archived:false') && document.querySelector('#sort')?.textContent==='Recently updated'`,
   )
   await send("Page.navigate", { url: origin + "/?open=minad%2Fvertico" })
   await waitFor(
@@ -402,7 +408,7 @@ try {
   )
 
   console.log(
-    "Shareable search checks passed: URL sort, open rows, keyboard selection, Back, and preserved exclusions.",
+    "Shareable search checks passed: URL sort, open rows, keyboard selection, Back, and preserved query filters.",
   )
   await send("Page.navigate", { url: origin + "/?q=package:annotation" })
   await waitFor(
@@ -514,7 +520,7 @@ try {
     await evaluate("document.querySelector('.prefix-status').textContent"),
     /is free in this catalog/,
   )
-  await edit("ada-mode -archived:true -user:ada-mode")
+  await edit("ada-mode archived:false")
   await waitFor(`Boolean(document.querySelector('.package[data-name="ada-mode"]'))`)
   await click('.package[data-name="ada-mode"] .repo-trigger')
   assert.deepEqual(
@@ -1074,6 +1080,15 @@ try {
   })
   await settle()
   await screenshot("elispore-header-desktop")
+  await send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-color-scheme", value: "dark" }],
+  })
+  await settle()
+  await screenshot("elispore-header-dark")
+  await send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-color-scheme", value: "light" }],
+  })
+  await settle()
   await evaluate("document.querySelector('.about-link').focus()")
   await key("Enter", "Enter", 13)
   await waitFor(`Boolean(document.querySelector('#why-elispore'))`)

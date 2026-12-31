@@ -7,17 +7,11 @@ export type SnippetMethod = "vc" | "archive"
 export function matchingPackage(entry: Entry, filters: Filter[]): string {
   const names = packageNames(entry)
   const exactName = names.find((name) =>
-    filters.some(
-      ({ key, value, exclude }) => key === "package" && !exclude && value === name.toLowerCase(),
-    ),
+    filters.some(({ key, value }) => key === "package" && value === name.toLowerCase()),
   )
   if (exactName) return exactName
   const terms = [
-    ...new Set(
-      filters.flatMap(({ key, value, exclude }) =>
-        key === null && value && !exclude ? [value] : [],
-      ),
-    ),
+    ...new Set(filters.flatMap(({ key, value }) => (key === null && value ? [value] : []))),
   ]
   const ranked = names
     .map((name) => {

@@ -37,7 +37,7 @@ export function SidebarFilters({
   includeArchived: boolean
   includeForks: boolean
   query: string
-  onQualify: (key: string, value: string, append?: boolean, exclude?: boolean) => void
+  onQualify: (key: string, value: string, append?: boolean) => void
   onSetSelectedQualifiers: (key: string, values: string[]) => void
   onClearAll: () => void
 }) {

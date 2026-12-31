@@ -28,6 +28,7 @@ import { SidebarFilters } from "./components/sidebar-filters"
 import { Footer } from "./footer"
 import {
   checkPrefix,
+  highlightQuery,
   parseQuery,
   searchEntries,
   setQualifier,
@@ -79,8 +80,19 @@ export function App() {
     [limit, setLimit] = useState(30),
     [mobileFilters, setMobileFilters] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  const highlight = useRef<HTMLDivElement>(null)
   const mobileEditQueryButton = useRef<HTMLButtonElement>(null)
   const pendingScrollOpen = useRef(openNames.length > 0)
+
+  function syncQueryScroll() {
+    if (input.current && highlight.current) {
+      highlight.current.scrollLeft = input.current.scrollLeft
+    }
+  }
+
+  useEffect(() => {
+    syncQueryScroll()
+  }, [query])
 
   useEffect(() => {
     if (isAboutPage) return undefined
@@ -166,34 +178,23 @@ export function App() {
   }, [entries, query, sort])
 
   const rawTopics = useMemo(
-    () =>
-      state.filters
-        .filter((filter) => filter.key === "topic" && !filter.exclude)
-        .map((filter) => filter.value),
+    () => state.filters.filter((filter) => filter.key === "topic").map((filter) => filter.value),
     [state.filters],
   )
   const topics = useMemo(() => rawTopics.map(normalizeTopic), [rawTopics])
   const licenses = useMemo(
-    () =>
-      state.filters
-        .filter((filter) => filter.key === "license" && !filter.exclude)
-        .map((filter) => filter.value),
+    () => state.filters.filter((filter) => filter.key === "license").map((filter) => filter.value),
     [state.filters],
   )
   const pushed = useMemo(
-    () =>
-      state.filters
-        .filter((filter) => filter.key === "pushed" && !filter.exclude)
-        .map((filter) => filter.value),
+    () => state.filters.filter((filter) => filter.key === "pushed").map((filter) => filter.value),
     [state.filters],
   )
   const sources = useMemo(
-    () =>
-      state.filters
-        .filter((filter) => filter.key === "source" && !filter.exclude)
-        .map((filter) => filter.value),
+    () => state.filters.filter((filter) => filter.key === "source").map((filter) => filter.value),
     [state.filters],
   )
+  const querySegments = useMemo(() => highlightQuery(query), [query])
 
   const topicCounts = useMemo(() => countCatalogTopics(entries), [entries])
   const categories = useMemo(
@@ -208,11 +209,9 @@ export function App() {
   const licenseOptions = useMemo(() => deriveLicenseOptions(entries), [entries])
 
   const includeArchived = !state.filters.some(
-    ({ key, value, exclude }) => key === "archived" && value === (exclude ? "true" : "false"),
+    ({ key, value }) => key === "archived" && value === "false",
   )
-  const includeForks = !state.filters.some(
-    ({ key, value, exclude }) => key === "fork" && value === (exclude ? "true" : "false"),
-  )
+  const includeForks = !state.filters.some(({ key, value }) => key === "fork" && value === "false")
 
   function handleQueryEditFailure() {
     if (mobileFilters && mobileEditQueryButton.current) {
@@ -223,9 +222,9 @@ export function App() {
     }
   }
 
-  function qualify(key: string, value: string, append = false, exclude = false) {
+  function qualify(key: string, value: string, append = false) {
     try {
-      setQuery(setQualifier(query, key, value, append, exclude))
+      setQuery(setQualifier(query, key, value, append))
     } catch {
       handleQueryEditFailure()
     }
@@ -308,14 +307,32 @@ export function App() {
               isInvalid={Boolean(state.error)}
             >
               <Search size={18} />
-              <Input
-                ref={input}
-                id="query"
-                type="search"
-                aria-invalid={Boolean(state.error)}
-                aria-describedby="query-status"
-                placeholder="Search packages or user:minad topic:completion"
-              />
+              <div className="query-field">
+                <div ref={highlight} className="query-highlight" aria-hidden="true">
+                  {querySegments.map((segment, index) =>
+                    segment.kind === "value" ? (
+                      <span key={index} className="query-token-value">
+                        {segment.text}
+                      </span>
+                    ) : (
+                      <span key={index}>{segment.text}</span>
+                    ),
+                  )}
+                  {"\u200b"}
+                </div>
+                <Input
+                  ref={input}
+                  id="query"
+                  type="search"
+                  aria-invalid={Boolean(state.error)}
+                  aria-describedby="query-status"
+                  placeholder="Search packages or user:minad topic:completion"
+                  onScroll={syncQueryScroll}
+                  onInput={syncQueryScroll}
+                  onSelect={syncQueryScroll}
+                  onKeyUp={syncQueryScroll}
+                />
+              </div>
               <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
             </SearchField>
             <p

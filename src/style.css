@@ -17,6 +17,8 @@
   --warning: #a2651e;
   --success: #2e7d4f;
   --success-subtle: #e8f3ec;
+  --query-token: #0969da;
+  --query-token-bg: #0969da18;
   --shadow: 0 8px 28px #1c1b1912;
 }
 @media (prefers-color-scheme: dark) {
@@ -35,6 +37,8 @@
     --warning: #ddb16f;
     --success: #7ccf9a;
     --success-subtle: #1c2a21;
+    --query-token: #58a6ff;
+    --query-token-bg: #388bfd29;
     --shadow: 0 8px 28px #0004;
   }
 }
@@ -351,21 +355,63 @@ main {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
 }
-.searchbox input {
-  min-width: 0;
+.query-field {
+  position: relative;
   flex: 1;
-  color: var(--ink);
-  border: 0;
-  background: none;
-  outline: none;
-  padding: 0;
+  min-width: 0;
+  display: grid;
+  align-items: center;
+}
+.query-highlight,
+.searchbox input {
+  grid-area: 1 / 1;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 2px 0;
+  font: inherit;
   font-size: 16px;
+  line-height: 1.5;
+  letter-spacing: normal;
+  font-kerning: none;
+  font-variant-ligatures: none;
+}
+.query-highlight {
+  white-space: pre;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  color: var(--ink);
+}
+.query-token-value {
+  color: var(--query-token);
+  background: var(--query-token-bg);
+  border-radius: 4px;
+  padding: 2px 0;
+  box-decoration-break: clone;
+  box-shadow:
+    2px 0 0 var(--query-token-bg),
+    -1px 0 0 var(--query-token-bg);
+}
+.searchbox input {
+  position: relative;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  caret-color: var(--ink);
+  border: 0;
+  background: transparent;
+  outline: none;
 }
 .searchbox input::placeholder {
   color: var(--muted);
+  -webkit-text-fill-color: var(--muted);
+}
+.searchbox input::selection {
+  background: color-mix(in srgb, var(--query-token) 28%, transparent);
 }
 .searchbox input::-webkit-search-cancel-button {
-  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
 }
 kbd {
   font:

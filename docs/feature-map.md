@@ -37,7 +37,7 @@ The URL has neither `q` nor `sort` in the initial state (`archived:false fork:fa
 | Feature                                                         | Test                                                                           |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | Clean initial URL, cleared filters, shared query and sort, Back | `browser`, `search-state.test.ts`                                              |
-| Qualifiers, exclusions, ranges, pasted GitHub URLs              | `query.test.ts`; pasted URL also in `browser`                                  |
+| Qualifiers, ranges, pasted GitHub URLs                          | `query.test.ts`; pasted URL also in `browser`                                  |
 | License, source and topic filters by pointer and keyboard       | `browser`, `categories.test.ts`, `topics.test.ts`                              |
 | Prefix check across the catalog                                 | `browser`, `query.test.ts`                                                     |
 | Row geometry, several open rows, chevron                        | `browser`                                                                      |

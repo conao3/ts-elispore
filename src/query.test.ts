@@ -2,6 +2,7 @@ import { expect, test } from "vite-plus/test"
 import type { Entry } from "./catalog"
 import {
   checkPrefix,
+  highlightQuery,
   parseQuery,
   searchEntries,
   setQualifier,
@@ -31,8 +32,6 @@ test("matches exact package names and uses the named package in installation exa
   expect(searchEntries([entry], 'package:"synthetic-mode-plus"', "name")).toEqual([entry])
   expect(searchEntries([entry], "package:synthetic", "name")).toEqual([])
   expect(searchEntries([entry], "package:editor-tools", "name")).toEqual([])
-  expect(searchEntries([entry], "-package:synthetic-mode", "name")).toEqual([])
-  expect(searchEntries([entry], "-package:synthetic", "name")).toEqual([entry])
   expect(
     installationExample(
       entry,
@@ -92,9 +91,7 @@ test("checkPrefix registers unbuilt melpaRecipes and suppresses monorepo inferre
 test("validates source: values and treats archived:undefined and fork:undefined entries as false", () => {
   expect(() => parseQuery("source:nongnu")).toThrow(/Use a valid source:/)
   expect(() => parseQuery("source:elpa")).toThrow(/Use a valid source:/)
-  expect(parseQuery("source:nongnu-elpa")).toMatchObject([
-    { key: "source", value: "nongnu-elpa", exclude: false },
-  ])
+  expect(parseQuery("source:nongnu-elpa")).toMatchObject([{ key: "source", value: "nongnu-elpa" }])
 
   const archiveOnly: Entry = {
     id: -10,
@@ -127,9 +124,7 @@ test("validates source: values and treats archived:undefined and fork:undefined 
     archivedRepo,
   ])
   expect(searchEntries([archiveOnly, forkedRepo], "fork:false", "name")).toEqual([archiveOnly])
-  expect(searchEntries([archiveOnly, forkedRepo], "-fork:true", "name")).toEqual([archiveOnly])
   expect(searchEntries([archiveOnly, forkedRepo], "fork:true", "name")).toEqual([forkedRepo])
-  expect(searchEntries([archiveOnly, forkedRepo], "-fork:false", "name")).toEqual([forkedRepo])
   expect(() => parseQuery("fork:yes")).toThrow("Use fork:true or fork:false.")
 })
 
@@ -139,13 +134,17 @@ test("rejects mid-token quotation marks with a clear diagnostic", () => {
   }
 })
 
-test("keeps exclusions and sibling qualifiers when changing checkbox selections", () => {
-  const query = 'language:"Emacs Lisp" -LICENSE:mit license:apache-2.0 -source:melpa'
+test("keeps sibling qualifiers when changing checkbox selections", () => {
+  const query = 'language:"Emacs Lisp" license:apache-2.0 source:melpa'
   expect(setSelectedQualifiers(query, "license", ["bsd-3-clause", "bsd-3-clause"])).toBe(
-    'language:"Emacs Lisp" -LICENSE:mit -source:melpa license:bsd-3-clause',
+    'language:"Emacs Lisp" source:melpa license:bsd-3-clause',
   )
-  expect(setSelectedQualifiers(query, "source", ["gnu-elpa"])).toBe(query + " source:gnu-elpa")
-  expect(setSelectedQualifiers(query, "source", [])).toBe(query)
+  expect(setSelectedQualifiers(query, "source", ["gnu-elpa"])).toBe(
+    'language:"Emacs Lisp" license:apache-2.0 source:gnu-elpa',
+  )
+  expect(setSelectedQualifiers(query, "source", [])).toBe(
+    'language:"Emacs Lisp" license:apache-2.0',
+  )
 })
 
 test("handles quoted whitespace, quotes, backslashes, and empty terms", () => {
@@ -180,18 +179,34 @@ test("orders updates by timestamp regardless of optional fractional seconds", ()
   expect(searchEntries([missing, newer, entry], "", "name")).toEqual([entry, newer, missing])
 })
 
-test("excludes bare words and phrases that start with a hyphen", () => {
-  const other = { ...entry, id: 2, name: "example/other", description: "Another sample library" }
-  const names = (query: string) => searchEntries([entry, other], query, "name").map(({ id }) => id)
-  expect(names("-another")).toEqual([1])
-  expect(names('-"sample library"')).toEqual([1])
-  expect(names("example -editor-tools")).toEqual([2])
-  expect(parseQuery("editor-tools")).toMatchObject([{ key: null, exclude: false }])
-  expect(parseQuery("- --flag")).toMatchObject([
-    { value: "-", exclude: false },
-    { value: "--flag", exclude: false },
+test("treats hyphen-prefixed terms as literal search terms without negation", () => {
+  expect(parseQuery("editor-tools")).toMatchObject([{ key: null, value: "editor-tools" }])
+  expect(parseQuery("- --flag -mode")).toMatchObject([
+    { key: null, value: "-" },
+    { key: null, value: "--flag" },
+    { key: null, value: "-mode" },
   ])
-  expect(checkPrefix([entry], parseQuery("synthetic -other"))?.prefix).toBe("synthetic")
+})
+
+test("highlights supported qualifier values in GitHub style while preserving raw text", () => {
+  const query = 'archived:false  fork:false language:"Emacs Lisp" unknown:x vertico'
+  const segments = highlightQuery(query)
+  expect(segments.map((segment) => segment.text).join("")).toBe(query)
+  expect(segments).toEqual([
+    { kind: "key", text: "archived:" },
+    { kind: "value", text: "false" },
+    { kind: "text", text: "  " },
+    { kind: "key", text: "fork:" },
+    { kind: "value", text: "false" },
+    { kind: "text", text: " " },
+    { kind: "key", text: "language:" },
+    { kind: "value", text: '"Emacs Lisp"' },
+    { kind: "text", text: " " },
+    { kind: "text", text: "unknown:x" },
+    { kind: "text", text: " " },
+    { kind: "text", text: "vertico" },
+  ])
+  expect(highlightQuery("user:")).toEqual([{ kind: "text", text: "user:" }])
 })
 
 test("reads a pasted GitHub repository URL as repo: and rejects other unknown keys", () => {
@@ -202,11 +217,8 @@ test("reads a pasted GitHub repository URL as repo: and rejects other unknown ke
     "https://github.com/example/editor-tools/tree/main?tab=readme#top",
     "github.com/example/editor-tools",
   ])
-    expect(parseQuery(url)).toEqual([
-      { raw: url, key: "repo", value: "example/editor-tools", exclude: false },
-    ])
+    expect(parseQuery(url)).toEqual([{ raw: url, key: "repo", value: "example/editor-tools" }])
   expect(searchEntries([entry], "https://github.com/example/editor-tools", "name")).toEqual([entry])
-  expect(searchEntries([entry], "-https://github.com/example/editor-tools", "name")).toEqual([])
   expect(() => parseQuery("foo:bar")).toThrow("Unsupported filter: foo")
   expect(() => parseQuery("https://github.com/example")).toThrow("Unsupported filter: https")
   expect(() => parseQuery("https://example.com/a/b")).toThrow("Unsupported filter: https")

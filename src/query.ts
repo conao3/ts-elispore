@@ -1,7 +1,8 @@
 import { packageNameSchema, sourceSchema, type Entry, type Source } from "./catalog"
 import { normalizeTopic } from "./topics"
 
-export type Filter = { raw: string; key: string | null; value: string; exclude: boolean }
+export type Filter = { raw: string; key: string | null; value: string }
+export type QuerySegment = { kind: "text" | "key" | "value"; text: string }
 const supported = new Set([
   "user",
   "org",
@@ -40,10 +41,48 @@ export function tokenize(value: string): string[] {
   return tokens
 }
 
-const qualifier = /^(-?)([a-z]+):([\s\S]*)$/i
+const qualifier = /^([a-z]+):([\s\S]*)$/i
 const githubRepositoryUrl =
-  /^(-?)(?:https?:\/\/)?(?:www\.)?github\.com\/([a-z0-9-]+\/[a-z0-9_.-]+?)(?:\.git)?(?:[/?#].*)?$/i
+  /^(?:https?:\/\/)?(?:www\.)?github\.com\/([a-z0-9-]+\/[a-z0-9_.-]+?)(?:\.git)?(?:[/?#].*)?$/i
 const comparison = /^(>=|<=|>|<)?(.+)$/
+
+export function highlightQuery(value: string): QuerySegment[] {
+  const segments: QuerySegment[] = []
+  let i = 0
+  while (i < value.length) {
+    if (/\s/.test(value[i]!)) {
+      const start = i
+      while (i < value.length && /\s/.test(value[i]!)) i++
+      segments.push({ kind: "text", text: value.slice(start, i) })
+      continue
+    }
+    const start = i
+    let quoted = false
+    let escaped = false
+    while (i < value.length) {
+      const char = value[i]!
+      if (escaped) {
+        escaped = false
+      } else if (quoted && char === "\\") {
+        escaped = true
+      } else if (char === '"') {
+        quoted = !quoted
+      } else if (/\s/.test(char) && !quoted) {
+        break
+      }
+      i++
+    }
+    const token = value.slice(start, i)
+    const match = qualifier.exec(token)
+    if (match?.[1] && supported.has(match[1].toLowerCase()) && match[2]) {
+      segments.push({ kind: "key", text: `${match[1]}:` })
+      segments.push({ kind: "value", text: match[2] })
+    } else {
+      segments.push({ kind: "text", text: token })
+    }
+  }
+  return segments
+}
 
 function unquote(value: string): string {
   if (!value.startsWith('"')) {
@@ -125,18 +164,15 @@ function comparisonPredicate<T extends string | number>(
 export function parseQuery(value: string): Filter[] {
   return tokenize(value).flatMap<Filter>((raw) => {
     const repository = githubRepositoryUrl.exec(raw)
-    if (repository?.[2] && !/\/\.{1,2}$/.test(repository[2]))
-      return [
-        { raw, key: "repo", value: repository[2].toLowerCase(), exclude: repository[1] === "-" },
-      ]
+    if (repository?.[1] && !/\/\.{1,2}$/.test(repository[1]))
+      return [{ raw, key: "repo", value: repository[1].toLowerCase() }]
     const match = qualifier.exec(raw)
     if (!match) {
-      const exclude = /^-[^-]/.test(raw)
-      const term = unquote(exclude ? raw.slice(1) : raw)
-      return term.trim() ? [{ raw, key: null, value: term, exclude }] : []
+      const term = unquote(raw)
+      return term.trim() ? [{ raw, key: null, value: term }] : []
     }
-    const rawKey = match[2] ?? ""
-    const rawValue = match[3] ?? ""
+    const rawKey = match[1] ?? ""
+    const rawValue = match[2] ?? ""
     const key = rawKey.toLowerCase(),
       tokenValue = unquote(rawValue)
     if (!supported.has(key))
@@ -156,26 +192,20 @@ export function parseQuery(value: string): Filter[] {
       )
     if (key === "stars" && !comparisonPredicate(tokenValue, parseStars))
       throw new Error("Use a whole number or range, such as stars:>=1000 or stars:1000..2000.")
-    return [{ raw, key, value: tokenValue, exclude: match[1] === "-" }]
+    return [{ raw, key, value: tokenValue }]
   })
 }
 
-function qualifierToken(key: string, value: string, exclude = false): string {
+function qualifierToken(key: string, value: string): string {
   const quoted = /[\s"]/.test(value) ? '"' + value.replace(/[\\"]/g, "\\$&") + '"' : value
-  return `${exclude ? "-" : ""}${key}:${quoted}`
+  return `${key}:${quoted}`
 }
 
-export function setQualifier(
-  query: string,
-  key: string,
-  value: string,
-  append = false,
-  exclude = false,
-): string {
+export function setQualifier(query: string, key: string, value: string, append = false): string {
   let tokens = tokenize(query)
-  if (!append) tokens = tokens.filter((token) => qualifier.exec(token)?.[2]?.toLowerCase() !== key)
+  if (!append) tokens = tokens.filter((token) => qualifier.exec(token)?.[1]?.toLowerCase() !== key)
   if (value) {
-    const token = qualifierToken(key, value, exclude)
+    const token = qualifierToken(key, value)
     if (!tokens.some((existing) => existing.toLowerCase() === token.toLowerCase()))
       tokens.push(token)
   }
@@ -183,10 +213,9 @@ export function setQualifier(
 }
 
 export function setSelectedQualifiers(query: string, key: string, values: string[]): string {
-  const tokens = tokenize(query).filter((token) => {
-    const match = qualifier.exec(token)
-    return match?.[2]?.toLowerCase() !== key || match[1] === "-"
-  })
+  const tokens = tokenize(query).filter(
+    (token) => qualifier.exec(token)?.[1]?.toLowerCase() !== key,
+  )
   tokens.push(...[...new Set(values)].map((value) => qualifierToken(key, value)))
   return tokens.join(" ")
 }
@@ -209,7 +238,7 @@ function matchFilters(filters: Filter[]): (entry: Entry) => boolean {
   const terms: Filter[] = []
   const groups = new Map<string, Matcher[]>()
   for (const filter of filters) {
-    const { key, value, exclude } = filter
+    const { key, value } = filter
     let match: Matcher
     switch (key) {
       case null:
@@ -273,12 +302,12 @@ function matchFilters(filters: Filter[]): (entry: Entry) => boolean {
         : key === "license" || key === "source"
           ? key
           : undefined
-    if (!exclude && group) {
+    if (group) {
       const alternatives = groups.get(group)
       if (alternatives) alternatives.push(match)
       else groups.set(group, [match])
     } else {
-      required.push(exclude ? (entry) => !match(entry) : match)
+      required.push(match)
     }
   }
   for (const alternatives of groups.values())
@@ -294,7 +323,7 @@ function matchFilters(filters: Filter[]): (entry: Entry) => boolean {
       ]
         .join(" ")
         .toLowerCase()
-      return terms.every(({ value, exclude }) => haystack.includes(value) !== exclude)
+      return terms.every(({ value }) => haystack.includes(value))
     })
   }
   return (entry) => required.every((match) => match(entry))
@@ -305,7 +334,7 @@ function byEntryName(a: Entry, b: Entry) {
 }
 
 export function checkPrefix(entries: Entry[], filters: Filter[]) {
-  const terms = filters.filter(({ key, exclude, value }) => key === null && !exclude && value)
+  const terms = filters.filter(({ key, value }) => key === null && value)
   const firstTerm = terms[0]
   if (terms.length !== 1 || !firstTerm) return undefined
   const prefix = firstTerm.value.replace(/-+$/, "")
